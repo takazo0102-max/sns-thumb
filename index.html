@@ -153,6 +153,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
   <button id="bUndo" title="元に戻す (⌘Z)">↶</button>
   <button id="bRedo" title="やり直す (⇧⌘Z)">↷</button>
   <button id="bGuide" title="ガイド線の表示切替">ガイド</button>
+  <button id="bPlay" title="動きをプレビュー（スペースキー）">▶ 再生</button>
   <button id="bExport" class="primary">書き出し</button>
 </header>
 <div id="app">
@@ -210,9 +211,9 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
   <div class="exRow">
     <label>形式</label>
     <div class="seg" id="exFmt" style="flex:none">
-      <button data-v="png" class="on">PNG</button><button data-v="jpeg">JPG</button>
+      <button data-v="png" class="on">PNG</button><button data-v="jpeg">JPG</button><button data-v="video">動画</button>
     </div>
-    <label class="chk"><input type="checkbox" id="exFit" checked> 2MB以内に収める</label>
+    <label class="chk" id="exFitL"><input type="checkbox" id="exFit" checked> 2MB以内に収める</label>
   </div>
   <div class="exRow"><label>ファイル名</label><input id="exName" type="text" style="flex:1"></div>
   <div class="exRow"><span id="exInfo"></span></div>
@@ -224,7 +225,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
     <button id="exDl" class="primary">ダウンロード</button>
     <button id="exCopy">クリップボードにコピー</button>
   </div>
-  <p class="hint">YouTube のサムネは 2MB まで。PNG で超えるときは自動で JPG にします。</p>
+  <p class="hint" id="exHint">YouTube のサムネは 2MB まで。PNG で超えるときは自動で JPG にします。</p>
 </dialog>
 
 <script>
@@ -242,6 +243,7 @@ const PRESETS = [
   {id:'ig',    name:'Instagram 正方形',    w:1080, h:1080},
   {id:'ig45',  name:'Instagram 縦 4:5',    w:1080, h:1350},
   {id:'story', name:'ストーリーズ/ショート', w:1080, h:1920},
+  {id:'fhd',   name:'動画 フルHD 横',      w:1920, h:1080},
   {id:'ytb',   name:'YouTube チャンネルバナー', w:2560, h:1440},
 ];
 const FONTS = [
@@ -290,7 +292,8 @@ function captureTextStyle(o) {
 }
 function loadMyStyles() { try { return JSON.parse(localStorage.getItem('st.myStyles') || '[]'); } catch (e) { return []; } }
 function saveMyStyles(list) { localStorage.setItem('st.myStyles', JSON.stringify(list)); }
-const COMMON = {x:0, y:0, rot:0, opacity:1, hidden:false, locked:false};
+const COMMON = {x:0, y:0, rot:0, opacity:1, hidden:false, locked:false,
+  animIn:'none', animDelay:0, animDur:.6, animLoop:'none'};
 const TEXT_DEF = {text:'テキスト', font:'Noto Sans JP', weight:900, size:110, italic:false,
   fill:'#ffffff', grad:false, fill2:'#ffd400',
   strokeW:12, stroke:'#000000', stroke2W:0, stroke2:'#ffffff',
@@ -380,7 +383,7 @@ function setShadow(c, o) {
   c.shadowColor = hexA(o.shadowColor, o.shadowA); c.shadowBlur = o.shadowBlur;
   c.shadowOffsetX = o.shadowX; c.shadowOffsetY = o.shadowY;
 }
-function drawText(c, o) {
+function drawText(c, o, chars = null) {
   ensureFont(o);
   const L = textLayout(o, c);
   if (o.skew) c.transform(1, 0, Math.tan(-o.skew * D2R), 1, 0, 0);
@@ -409,9 +412,17 @@ function drawText(c, o) {
         g.addColorStop(0, o.fill); g.addColorStop(1, o.fill2); c.fillStyle = g;
       } else c.fillStyle = o.fill;
     } else { c.strokeStyle = ly.s; c.lineWidth = ly.w; }
+    let left = chars;
     L.lines.forEach((line, k) => {
       const y = -L.th / 2 + L.lh * (k + .5);
-      ly.f ? c.fillText(line, ax, y) : c.strokeText(line, ax, y);
+      let x = ax;
+      if (left != null) {  // 1文字ずつ：行の位置は全文のときのまま、先頭から出す
+        const cs = [...line]; if (left <= 0) return;
+        if (cs.length > left) { c.textAlign = 'left'; x = o.align === 'left' ? -L.tw / 2 : o.align === 'right' ? L.tw / 2 - L.widths[k] : -L.widths[k] / 2; line = cs.slice(0, left).join(''); }
+        left -= cs.length + 1;
+      }
+      ly.f ? c.fillText(line, x, y) : c.strokeText(line, x, y);
+      c.textAlign = o.align;
     });
     c.restore();
   });
@@ -450,10 +461,42 @@ function drawImage(c, o) {
   c.restore();
   if (o.borderW > 0) { c.strokeStyle = o.border; c.lineWidth = o.borderW; c.stroke(p); }
 }
-function drawObj(c, o) {
+/* 動き（動画用）。t = 秒。t が null のときは止まった絵（全部出た状態） */
+const ANIM_IN = [['none', 'なし（最初から出ている）'], ['fade', 'ふわっと出る'], ['left', '左から入る'], ['right', '右から入る'],
+  ['up', '下から上がる'], ['down', '上から落ちる'], ['pop', 'ポンと出る'], ['zoom', '大きい所から'], ['type', '1文字ずつ（文字だけ）']];
+const ANIM_LOOP = [['none', 'なし'], ['float', 'ゆらゆら'], ['pulse', 'どくどく'], ['shake', 'ぶるぶる'], ['blink', '点滅']];
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeBack = p => 1 + 2.70158 * Math.pow(p - 1, 3) + 1.70158 * Math.pow(p - 1, 2);
+function animState(o, t, d) {
+  const r = {dx: 0, dy: 0, s: 1, a: 1, rot: 0, chars: null};
+  if (t == null) return r;
+  const kind = o.animIn || 'none', del = o.animDelay || 0, dur = Math.max(.05, o.animDur ?? .6);
+  if (kind !== 'none') {
+    if (t < del) return null;
+    const p = Math.min(1, (t - del) / dur), e = easeOut(p), b = halfBox(o), fa = Math.min(1, p * 3);
+    if (kind === 'fade') r.a = e;
+    else if (kind === 'left') { r.dx = -(1 - e) * (o.x + b.hw + 20); r.a = fa; }
+    else if (kind === 'right') { r.dx = (1 - e) * (d.w - o.x + b.hw + 20); r.a = fa; }
+    else if (kind === 'up') { r.dy = (1 - e) * (d.h - o.y + b.hh + 20); r.a = fa; }
+    else if (kind === 'down') { r.dy = -(1 - e) * (o.y + b.hh + 20); r.a = fa; }
+    else if (kind === 'pop') { r.s = Math.max(.001, easeBack(p)); r.a = Math.min(1, p * 4); }
+    else if (kind === 'zoom') { r.s = 1 + (1 - e) * 1.5; r.a = e; }
+    else if (kind === 'type') { if (o.type === 'text') r.chars = Math.floor([...String(o.text)].length * p + 1e-6); else r.a = e; }
+  }
+  const lt = t - del, U = Math.min(d.w, d.h), loop = o.animLoop || 'none';
+  if (loop === 'float') r.dy += Math.sin(lt * Math.PI * 1.6) * U * .012;
+  else if (loop === 'pulse') r.s *= 1 + .05 * Math.max(0, Math.sin(lt * Math.PI * 2.4));
+  else if (loop === 'shake') { r.dx += Math.sin(lt * 70) * U * .004; r.rot += Math.sin(lt * 53) * 1.2; }
+  else if (loop === 'blink') r.a *= (lt * 2.5) % 1 < .6 ? 1 : 0;
+  return r;
+}
+function drawObj(c, o, t = null, d = doc) {
+  const A = animState(o, t, d);
+  if (!A || A.a <= 0) return;
   c.save();
-  c.translate(o.x, o.y); c.rotate(o.rot * D2R); c.globalAlpha = o.opacity;
-  if (o.type === 'text') drawText(c, o);
+  c.translate(o.x + A.dx, o.y + A.dy); c.rotate((o.rot + A.rot) * D2R); if (A.s !== 1) c.scale(A.s, A.s);
+  c.globalAlpha = o.opacity * A.a;
+  if (o.type === 'text') drawText(c, o, A.chars);
   else if (o.type === 'image') drawImage(c, o);
   else drawShape(c, o);
   c.restore();
@@ -510,10 +553,12 @@ function drawBg(c, d) {
     c.fillStyle = g; c.fillRect(0, 0, W, H);
   }
 }
-function draw(c, d) {
+function draw(c, d, t = null) {
   c.save(); c.clearRect(0, 0, d.w, d.h);
   drawBg(c, d);
-  for (const o of d.objects) if (!o.hidden) drawObj(c, o);
+  for (const o of d.objects) if (!o.hidden) drawObj(c, o, t, d);
+  const dur = d.dur || 5;
+  if (t != null && d.endFade && t > dur - .6) { c.globalAlpha = Math.min(1, (t - dur + .6) / .6); c.fillStyle = '#000'; c.fillRect(0, 0, d.w, d.h); }
   c.restore();
 }
 function viewScale() { return cv.getBoundingClientRect().width / doc.w || 1; }
@@ -574,13 +619,40 @@ function drawUI() {
 }
 let rafPending = false;
 function render() {
-  if (rafPending || !doc) return;
+  if (rafPending || !doc || play) return;
   rafPending = true;
   requestAnimationFrame(() => {
     rafPending = false;
     if (cv.width !== doc.w || cv.height !== doc.h) { cv.width = doc.w; cv.height = doc.h; fitView(); }
     draw(ctx, doc); drawUI();
   });
+}
+/* 動きのプレビュー再生 */
+let play = null;
+const hasAnim = d => d.objects.some(o => (o.animIn && o.animIn !== 'none') || (o.animLoop && o.animLoop !== 'none')) || d.endFade;
+function playAnim() {
+  if (play) { stopAnim(); return; }
+  if (!hasAnim(doc)) toast('動きがまだないよ。パーツを選んで「動き」で登場のしかたを選んでね');
+  closeInlineEditor();
+  const dur = doc.dur || 5, t0 = performance.now();
+  play = {};
+  const tick = now => {
+    if (!play) return;
+    const t = (now - t0) / 1000;
+    if (t > dur + .4) { stopAnim(); return; }
+    if (cv.width !== doc.w || cv.height !== doc.h) { cv.width = doc.w; cv.height = doc.h; fitView(); }
+    draw(ctx, doc, Math.min(t, dur));
+    $('#bPlay').textContent = `■ ${Math.min(t, dur).toFixed(1)}秒`;
+    play.raf = requestAnimationFrame(tick);
+  };
+  play.raf = requestAnimationFrame(tick);
+  $('#bPlay').classList.add('on');
+}
+function stopAnim() {
+  if (!play) return;
+  cancelAnimationFrame(play.raf); play = null;
+  $('#bPlay').textContent = '▶ 再生'; $('#bPlay').classList.remove('on');
+  render();
 }
 let zoom = null;  // null = 画面に合わせる
 function fitScale() { const st = $('#stage'), pad = 40; return Math.min((st.clientWidth - pad) / doc.w, (st.clientHeight - pad) / doc.h, 1); }
@@ -616,7 +688,7 @@ $('#stage').addEventListener('wheel', e => {
 }, {passive: false});
 /* タッチの2本指ピンチ */
 const touches = new Map(); let pinch = null;
-$('#stage').addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = {d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), s: viewScale()}; drag = null; } }, true);
+$('#stage').addEventListener('pointerdown', e => { stopAnim(); if (e.pointerType === 'touch') touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = {d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), s: viewScale()}; drag = null; } }, true);
 $('#stage').addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, e);
   if (pinch && touches.size === 2) { const [a, b] = [...touches.values()]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -1204,6 +1276,15 @@ function commonSec(o) {
   fBtns(s, [['左端', al(() => o.x = o.w / 2)], ['左右中央', al(() => o.x = doc.w / 2)], ['右端', al(() => o.x = doc.w - o.w / 2)]]);
   fBtns(s, [['上端', al(() => o.y = o.h / 2)], ['上下中央', al(() => o.y = doc.h / 2)], ['下端', al(() => o.y = doc.h - o.h / 2)]]);
 }
+function animSec(o) {
+  o.animIn ??= 'none'; o.animDelay ??= 0; o.animDur ??= .6; o.animLoop ??= 'none';
+  const s = sec('動き（動画にするとき）');
+  fSelect(s, o, 'animIn', '登場', ANIM_IN.filter(([v]) => v !== 'type' || o.type === 'text'), true);
+  if (o.animIn !== 'none') { fRange(s, o, 'animDelay', '出る時刻（秒）', 0, Math.max(10, doc.dur || 5), .1); fRange(s, o, 'animDur', 'かける時間（秒）', .1, 3, .1); }
+  fSelect(s, o, 'animLoop', '出たあと', ANIM_LOOP, true);
+  fBtns(s, [['▶ 再生してみる', playAnim]]);
+  hint(s, '画像の書き出しには影響しません。動画の長さは何も選んでいないときの「動画」で決めます。');
+}
 function groupBox(list) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const o of list) { const b = halfBox(o); x0 = Math.min(x0, o.x - b.hw); x1 = Math.max(x1, o.x + b.hw); y0 = Math.min(y0, o.y - b.hh); y1 = Math.max(y1, o.y + b.hh); }
@@ -1238,6 +1319,19 @@ function buildGroupProps() {
   a.oninput = () => { for (const o of list) o.opacity = +a.value; changed(); };
   w.appendChild(a); r.appendChild(w);
   fBtns(s, [['複製', dupSel], ['削除', delSel], ['選択を解除', () => { selectOnly(null); refreshAll(); }]]);
+  s = sec('動き（まとめて）');
+  const ar = row(s, '登場'), as = document.createElement('select');
+  as.add(new Option('まとめて変える…', ''));
+  ANIM_IN.forEach(([v, t]) => as.add(new Option(t, v)));
+  as.onchange = () => { if (!as.value) return; for (const o of list) o.animIn = as.value === 'type' && o.type !== 'text' ? 'fade' : as.value; changed(true); };
+  ar.appendChild(as);
+  const stagger = () => {  // 上（同じ高さなら左）から順に 0.3 秒ずつずらす
+    const sorted = [...list].sort((a, b) => Math.abs(a.y - b.y) > 10 ? a.y - b.y : a.x - b.x);
+    const base = Math.min(...sorted.map(o => o.animDelay || 0));
+    sorted.forEach((o, i) => { if (!o.animIn || o.animIn === 'none') o.animIn = 'fade'; o.animDelay = Math.round((base + i * .3) * 10) / 10; });
+    changed(true); toast('上から順に 0.3 秒ずつずらしたよ');
+  };
+  fBtns(s, [['上から順に出す', stagger], ['▶ 再生', playAnim]]);
 }
 function buildProps() {
   P = $('#props'); P.innerHTML = '';
@@ -1291,6 +1385,7 @@ function buildProps() {
     shadowSec(o);
   }
   commonSec(o);
+  animSec(o);
 }
 function buildBgProps() {
   const b = doc.bg;
@@ -1325,6 +1420,12 @@ function buildBgProps() {
   }
   fColor(s, b, 'overlay', '上から色', 'overlayA');
   fRange(s, b, 'vignette', '周辺を暗く', 0, 1, .01);
+  s = sec('動画');
+  doc.dur ??= 5; doc.endFade ??= false;
+  fRange(s, doc, 'dur', '長さ（秒）', 1, 30, .5);
+  fCheck(s, doc, 'endFade', '最後に暗くして終わる');
+  fBtns(s, [['▶ 再生', playAnim]]);
+  hint(s, 'パーツを選ぶと「動き」で登場のしかたを決められます。書き出しで「動画」を選ぶと MP4（だめなら WebM）になります。');
   s = sec('模様');
   fSelect(s, b, 'pattern', '模様', [['none', 'なし'], ['burst', '集中線'], ['stripe', 'ななめストライプ'], ['dots', 'ドット'], ['grid', '方眼']], true);
   if (b.pattern !== 'none') fColor(s, b, 'patColor', '色・濃さ', 'patA');
@@ -1416,6 +1517,7 @@ $('#bNew').onclick = async () => { flushCommit(); await saveNow(); newProject(do
 $('#pname').oninput = e => { projectName = e.target.value || '無題'; scheduleSave(); };
 $('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
 function guideBtn() { $('#bGuide').classList.toggle('on', showGuides); }
+$('#bPlay').onclick = playAnim;
 $('#bGuide').onclick = () => { showGuides = !showGuides; localStorage.setItem('st.guides', showGuides ? '1' : '0'); guideBtn(); render(); };
 guideBtn();
 
@@ -1434,8 +1536,60 @@ async function makeExport(d = doc) {
   return {blob, type, q, note};
 }
 function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(2) + 'MB' : Math.round(n / 1024) + 'KB'; }
+/* 動画の書き出し：キャンバスを実時間で再生して MediaRecorder で録る */
+function videoMime() {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
+  return ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find(m => MediaRecorder.isTypeSupported(m)) || null;
+}
+const isVideo = () => exFmt === 'video';
+async function recordVideo(d, onProgress) {
+  const mime = videoMime();
+  if (!mime) throw new Error('このブラウザでは動画を書き出せません');
+  await document.fonts.ready;
+  const c = document.createElement('canvas');
+  c.width = d.w & ~1; c.height = d.h & ~1;  // 動画は縦横が偶数のほうが安全
+  c.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(c);
+  const g = c.getContext('2d'), fps = 30, dur = d.dur || 5;
+  draw(g, d, 0);
+  const stream = c.captureStream(fps);
+  const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: Math.min(16e6, Math.max(4e6, Math.round(d.w * d.h * fps * .15)))});
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => rec.onstop = r);
+  rec.start(200);
+  const t0 = performance.now();
+  await new Promise(res => {
+    const tick = now => {
+      const t = (now - t0) / 1000;
+      draw(g, d, Math.min(t, dur)); onProgress(Math.min(1, t / dur));
+      if (t < dur + .15) requestAnimationFrame(tick); else res();
+    };
+    requestAnimationFrame(tick);
+  });
+  rec.stop(); await stopped;
+  stream.getTracks().forEach(tr => tr.stop()); c.remove();
+  return {blob: new Blob(chunks, {type: mime.split(';')[0]}), ext: mime.startsWith('video/mp4') ? '.mp4' : '.webm'};
+}
+function syncExMode() {
+  const v = isVideo();
+  $('#exFitL').style.display = v ? 'none' : ''; $('#exMore').style.display = v ? 'none' : ''; $('#exCopy').style.display = v ? 'none' : '';
+  $('#exDl').textContent = v ? '動画を書き出す' : 'ダウンロード';
+  $('#exHint').textContent = v
+    ? '画面で再生しながら録るので、長さと同じだけ時間がかかります。そのあいだはこの画面を開いたままにしてね。MP4 が作れないブラウザでは WebM になります（YouTube には WebM もそのまま上げられる）。'
+    : 'YouTube のサムネは 2MB まで。PNG で超えるときは自動で JPG にします。';
+}
 async function updateExInfo() {
   const info = $('#exInfo'); info.textContent = '計算中…'; info.className = '';
+  syncExMode();
+  if (isVideo()) {
+    const m = videoMime();
+    info.textContent = m ? `${doc.w & ~1}×${doc.h & ~1} ・ ${doc.dur || 5}秒 ・ 30fps ・ ${m.startsWith('video/mp4') ? 'MP4' : 'WebM'}` : 'このブラウザでは動画を書き出せません';
+    if (!m) info.className = 'warn';
+    else if (!hasAnim(doc)) info.textContent += '　※まだ動きがないので止まった動画になります';
+    return;
+  }
   const r = await makeExport();
   info.textContent = `${doc.w}×${doc.h} ・ ${r.type === 'image/png' ? 'PNG' : 'JPG（画質 ' + Math.round(r.q * 100) + '%）'} ・ ${fmtSize(r.blob.size)}　${r.note}`;
   if (r.blob.size > 2 * 1024 * 1024) { info.textContent += '　※2MB 超え（YouTube サムネには使えない）'; info.className = 'warn'; }
@@ -1462,6 +1616,18 @@ function downloadBlob(blob, name) {
 const extOf = r => r.type === 'image/png' ? '.png' : '.jpg';
 $('#exDl').onclick = async () => {
   const base = $('#exName').value || 'thumbnail';
+  if (isVideo()) {
+    const btn = $('#exDl'), info = $('#exInfo');
+    if (btn.disabled) return;
+    btn.disabled = true; stopAnim();
+    try {
+      const r = await recordVideo(doc, p => { info.textContent = `録画中… ${Math.round(p * 100)}%`; });
+      downloadBlob(r.blob, base + r.ext);
+      info.textContent = `できたよ（${fmtSize(r.blob.size)}・${r.ext.slice(1).toUpperCase()}）`; toast('動画をダウンロードしました');
+    } catch (e) { console.error(e); info.textContent = e.message || '動画を作れませんでした'; info.className = 'warn'; }
+    btn.disabled = false;
+    return;
+  }
   const extras = [...$('#exSizes').querySelectorAll('input:checked')].map(i => PRESETS.find(p => p.id === i.value));
   const r = await makeExport();
   downloadBlob(r.blob, (extras.length ? `${base}_${doc.w}x${doc.h}` : base) + extOf(r));
@@ -1536,6 +1702,8 @@ document.addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
   if (mod && k === 's') { e.preventDefault(); flushCommit(); saveNow(); toast('保存しました'); return; }
   if (typing) return;
+  if (e.key === ' ' && !mod) { e.preventDefault(); playAnim(); return; }
+  if (play && e.key === 'Escape') { stopAnim(); return; }
   if (mod && (k === '=' || k === '+' || k === ';')) { e.preventDefault(); setZoom(viewScale() * 1.25); return; }
   if (mod && k === '-') { e.preventDefault(); setZoom(viewScale() / 1.25); return; }
   if (mod && k === '0') { e.preventDefault(); setZoom(null); return; }
