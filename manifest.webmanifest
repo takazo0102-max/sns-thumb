@@ -1,0 +1,17 @@
+{
+  "name": "サムネ工房",
+  "short_name": "サムネ工房",
+  "description": "YouTube サムネや note 見出し画像を作る自分用エディタ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121419",
+  "theme_color": "#1b1e25",
+  "lang": "ja",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
