@@ -115,6 +115,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .exRow{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
 #exInfo{color:var(--muted)}
 #exInfo.warn{color:var(--danger)}
+.warnSec{border:1px solid var(--danger);border-radius:8px;padding:8px;background:rgba(255,40,60,.08)}
+.warnSec h4{color:var(--danger)}
 kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
 
 @media (max-width:900px){
@@ -561,6 +563,36 @@ function draw(c, d, t = null) {
   if (t != null && d.endFade && t > dur - .6) { c.globalAlpha = Math.min(1, (t - dur + .6) / .6); c.fillStyle = '#000'; c.fillRect(0, 0, d.w, d.h); }
   c.restore();
 }
+/* 文字の見えている範囲（ローカル座標）。フチ・帯・傾きも含める */
+function textInk(o) {
+  const L = textLayout(o, ctx);
+  ctx.save(); ctx.font = fontStr(o); if ('letterSpacing' in ctx) ctx.letterSpacing = (o.spacing || 0) + 'px';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+  L.lines.forEach((line, k) => {
+    if (!line.trim()) return;
+    const m = ctx.measureText(line), y = -L.th / 2 + L.lh * (k + .5);
+    const x0 = o.align === 'left' ? -L.tw / 2 : o.align === 'right' ? L.tw / 2 - L.widths[k] : -L.widths[k] / 2;
+    l = Math.min(l, x0 - m.actualBoundingBoxLeft); r = Math.max(r, x0 + m.actualBoundingBoxRight);
+    t = Math.min(t, y - m.actualBoundingBoxAscent); b = Math.max(b, y + m.actualBoundingBoxDescent);
+  });
+  ctx.restore();
+  if (l === Infinity) return null;
+  const sw = (o.strokeW || 0) + (o.stroke2W || 0), sk = Math.abs(Math.tan((o.skew || 0) * D2R)) * (b - t) / 2;
+  l -= sw + sk; r += sw + sk; t -= sw; b += sw;
+  if (o.band) { l = Math.min(l, -o.w / 2 + 4); r = Math.max(r, o.w / 2 - 4); t = Math.min(t, -o.h / 2 + 4); b = Math.max(b, o.h / 2 - 4); }
+  return {l, r, t, b};
+}
+/* 画像の外にはみ出している量（はみ出していなければ null） */
+function overflowOf(o, d = doc) {
+  if (o.type !== 'text' || o.hidden) return null;
+  const k = textInk(o); if (!k) return null;
+  const pts = [[k.l, k.t], [k.r, k.t], [k.r, k.b], [k.l, k.b]].map(([x, y]) => { const v = rotV(o, x, y); return {x: o.x + v.x, y: o.y + v.y}; });
+  const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+  const left = -x0, right = x1 - d.w, top = -y0, bottom = y1 - d.h;
+  if (Math.max(left, right, top, bottom) <= .5) return null;
+  return {ink: k, left, right, top, bottom};
+}
 function viewScale() { return cv.getBoundingClientRect().width / doc.w || 1; }
 function drawUI() {
   const W = doc.w, H = doc.h, vs = viewScale(), px = 1 / vs;
@@ -597,6 +629,20 @@ function drawUI() {
       ctx.strokeStyle = t.locked ? '#999' : '#3aa0ff'; ctx.lineWidth = 1.5 * px; ctx.setLineDash(t.id === sel ? [] : [5 * px, 4 * px]);
       ctx.strokeRect(-t.w / 2, -t.h / 2, t.w, t.h); ctx.restore();
     }
+  }
+  // はみ出した文字に赤い目印（書き出しには出ない）
+  for (const t of doc.objects) {
+    const ov = overflowOf(t); if (!ov) continue;
+    const k = ov.ink;
+    ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.rot * D2R);
+    ctx.fillStyle = 'rgba(255,40,60,.16)'; ctx.fillRect(k.l, k.t, k.r - k.l, k.b - k.t);
+    ctx.strokeStyle = '#ff2840'; ctx.lineWidth = 2 * px; ctx.setLineDash([6 * px, 4 * px]);
+    ctx.strokeRect(k.l, k.t, k.r - k.l, k.b - k.t);
+    ctx.restore();
+    const lx = Math.max(4 * px, Math.min(W - 70 * px, t.x - 30 * px)), ly = Math.max(4 * px, Math.min(H - 22 * px, t.y + rotV(t, 0, k.b).y + 6 * px));
+    ctx.save(); ctx.fillStyle = '#ff2840'; ctx.fillRect(lx, ly, 66 * px, 18 * px);
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * px}px sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillText('はみ出し', lx + 33 * px, ly + 9 * px); ctx.restore();
   }
   const o = extra.size ? null : getSel();
   if (o && !o.hidden) {
@@ -807,6 +853,21 @@ const TEMPLATES = {
       mk('text', {text:'ここに一言テロップを入れる', size:72*u, strokeW:0, shadowOn:false, x:w/2, y:h*.8}),
       mk('ellipse', {w:190*u, h:190*u, fill:'#ff2d55', strokeW:8*u, stroke:'#ffffff', x:w*.87, y:h*.18, shadowOn:true}),
       mk('text', {text:'NEW', size:62*u, strokeW:0, shadowOn:false, x:w*.87, y:h*.18, rot:12}),
+    ]}; }},
+  jww: {name:'JWW 変換シリーズ', make(w, h) { const u = Math.min(w / 1280, h / 670), N = '#1f2533', O = '#c75b1e';
+    const T = (text, size, x, y, more = {}) => mk('text', {text, size: size * u, x: w * x, y: h * y, fill: N, strokeW: 0, stroke2W: 0, shadowOn: false, ...more});
+    return {
+    bg: {...clone(BG_DEF), color:'#f1eee8', pattern:'dots', patColor:N, patA:.1},
+    objects: [
+      T('DWG・DXF ⇄ JWW 変換ツール', 34, .3, .18, {fill:'#ffffff', band:true, bandColor:N, bandPad:18*u, bandR:30*u}),
+      T('◯月のコード', 110, .3, .4),
+      T('今月のテーマを\n2行で入れる', 62, .3, .66, {fill:O, lineHeight:1.25}),
+      T('メンバー限定', 36, .3, .87, {fill:'#ffffff', band:true, bandColor:O, bandPad:14*u, bandR:30*u}),
+      mk('rect', {w:400*u, h:440*u, x:w*.78, y:h*.5, fill:'#ffffff', radius:28*u, shadowOn:true, shadowA:.12, shadowBlur:30*u, shadowX:0, shadowY:10*u}),
+      T('🔑', 110, .78, .306, {weight:400}),
+      T('◯/◯〜◯/◯', 58, .78, .515),
+      T('回数を気にせず', 38, .78, .634, {weight:700, fill:'#5b6170'}),
+      T('使い放題', 50, .78, .754, {fill:'#ffffff', band:true, bandColor:'#2152d6', bandPad:16*u, bandR:14*u}),
     ]}; }},
   minimal: {name:'ミニマル', make(w, h) { const u = Math.min(w / 1280, h / 720); return {
     bg: {...clone(BG_DEF), color:'#ffffff'},
@@ -1269,12 +1330,26 @@ function shadowSec(o) {
   if (o.shadowOn) { fColor(s, o, 'shadowColor', '色・濃さ', 'shadowA'); fRange(s, o, 'shadowBlur', 'ぼかし', 0, 80); fRange(s, o, 'shadowX', '横ずれ', -60, 60); fRange(s, o, 'shadowY', '縦ずれ', -60, 60); }
 }
 function commonSec(o) {
+  const ov = overflowOf(o);
+  if (ov) {
+    const w = sec('⚠ 画像の外にはみ出しています');
+    w.classList.add('warnSec');
+    hint(w, '書き出すと赤い点線の外側が切れます。');
+    fBtns(w, [['内側に収める', () => {
+      const m = 2;  // 少しだけ余白
+      o.x += Math.max(0, ov.left + m) - Math.max(0, ov.right + m);
+      o.y += Math.max(0, ov.top + m) - Math.max(0, ov.bottom + m);
+      const again = overflowOf(o);
+      changed(true); toast(again ? '大きすぎて収まらないので、サイズを小さくしてね' : '内側に収めたよ');
+    }]]);
+  }
   const s = sec('配置');
   fRange(s, o, 'x', 'X', 0, doc.w); fRange(s, o, 'y', 'Y', 0, doc.h);
   fRange(s, o, 'rot', '回転', -180, 180, .5); fRange(s, o, 'opacity', '不透明度', 0, 1, .01);
   const al = fn => () => { fn(); changed(true); };
   fBtns(s, [['左端', al(() => o.x = o.w / 2)], ['左右中央', al(() => o.x = doc.w / 2)], ['右端', al(() => o.x = doc.w - o.w / 2)]]);
   fBtns(s, [['上端', al(() => o.y = o.h / 2)], ['上下中央', al(() => o.y = doc.h / 2)], ['下端', al(() => o.y = doc.h - o.h / 2)]]);
+  hint(s, '文字どうしやカードの中で揃えたいときは、Shift / ⌘ を押しながらクリック、または何もない所からなぞっていくつか選ぶと「揃える」が出ます。');
 }
 function animSec(o) {
   o.animIn ??= 'none'; o.animDelay ??= 0; o.animDur ??= .6; o.animLoop ??= 'none';
@@ -1290,12 +1365,32 @@ function groupBox(list) {
   for (const o of list) { const b = halfBox(o); x0 = Math.min(x0, o.x - b.hw); x1 = Math.max(x1, o.x + b.hw); y0 = Math.min(y0, o.y - b.hh); y1 = Math.max(y1, o.y + b.hh); }
   return {x0, y0, x1, y1};
 }
+let alignRef = 'range';
 function buildGroupProps() {
   const list = getSels().filter(o => !o.locked);
   let s = sec(`${getSels().length} 個を選択中`);
   hint(s, 'ドラッグでまとめて移動。Shift / ⌘ を押しながらクリックで足す・外す。');
-  const doAlign = fn => () => { const b = groupBox(list); for (const o of list) fn(o, halfBox(o), b); changed(true); };
-  s = sec('揃える（選んだものの範囲で）');
+  // 基準：選んだものの範囲／一番うしろのパーツ（カードなど）の内側
+  const back = [...list].sort((a, b) => doc.objects.indexOf(a) - doc.objects.indexOf(b))[0];
+  const useCard = alignRef === 'card' && list.length >= 2;
+  const doAlign = fn => () => {
+    let b, targets = list;
+    if (useCard) {
+      const h = halfBox(back), pad = Math.min(h.hw, h.hh) * 2 * .08;
+      b = {x0: back.x - h.hw + pad, x1: back.x + h.hw - pad, y0: back.y - h.hh + pad, y1: back.y + h.hh - pad};
+      targets = list.filter(o => o !== back);
+    } else b = groupBox(list);
+    for (const o of targets) fn(o, halfBox(o), b);
+    changed(true);
+  };
+  s = sec('揃える');
+  const rr2 = row(s, '基準'), g2 = document.createElement('div'); g2.className = 'seg';
+  [['range', '選んだ範囲'], ['card', 'いちばん後ろのパーツの中']].forEach(([v, t]) => {
+    const bt = document.createElement('button'); bt.textContent = t; if ((useCard ? 'card' : 'range') === v) bt.className = 'on';
+    bt.onclick = () => { alignRef = v; refreshPanels(); }; g2.appendChild(bt);
+  });
+  rr2.appendChild(g2);
+  if (useCard) hint(s, `「${layerName(back)}」の内側（少し余白をとる）に揃えます。カードの中の文字を並べるとき用。`);
   fBtns(s, [['左', doAlign((o, h, b) => o.x = b.x0 + h.hw)], ['左右中央', doAlign((o, h, b) => o.x = (b.x0 + b.x1) / 2)], ['右', doAlign((o, h, b) => o.x = b.x1 - h.hw)]]);
   fBtns(s, [['上', doAlign((o, h, b) => o.y = b.y0 + h.hh)], ['上下中央', doAlign((o, h, b) => o.y = (b.y0 + b.y1) / 2)], ['下', doAlign((o, h, b) => o.y = b.y1 - h.hh)]]);
   const spread = axis => () => {  // 端の2つはそのまま、間を等間隔に
