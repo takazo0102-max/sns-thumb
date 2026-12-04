@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@400;800&family=Zen+Maru+Gothic:wght@500;700;900&family=Mochiy+Pop+One&family=RocknRoll+One&family=Reggae+One&family=Kaisei+Decol:wght@700&family=Noto+Serif+JP:wght@700;900&family=Yusei+Magic&family=DotGothic16&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@400;800&family=Zen+Maru+Gothic:wght@500;700;900&family=Mochiy+Pop+One&family=RocknRoll+One&family=Reggae+One&family=Kaisei+Decol:wght@700&family=Noto+Serif+JP:wght@700;900&family=Yusei+Magic&family=DotGothic16&family=LINE+Seed+JP:wght@400;700;800&family=Zen+Kaku+Gothic+New:wght@400;700;900&family=M+PLUS+1:wght@400;700;900&family=Rampart+One&family=Potta+One&family=BIZ+UDPGothic:wght@400;700&display=swap">
 <style>
 :root{
   --bg:#121419; --panel:#1b1e25; --panel2:#232731; --line:#2e3340; --text:#e8eaf0; --muted:#8d94a5;
@@ -106,9 +106,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .card canvas,.card img{display:block;width:100%;height:auto;background:#000}
 .card .meta{padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .card .meta small{color:var(--muted)}
-#emojiPop{position:fixed;display:none;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;grid-template-columns:repeat(6,36px);gap:4px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
-#emojiPop button{font-size:20px;padding:4px;background:none;border:none}
-#emojiPop button:hover{background:var(--panel2)}
+#emojiPop{position:fixed;display:none;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;grid-template-columns:1fr;gap:4px;box-shadow:0 8px 30px rgba(0,0,0,.5);max-height:86vh;overflow:auto;width:256px}
+#emojiPop h5{margin:6px 2px 2px;font-size:11px;color:var(--mut, #9aa0aa);font-weight:600}
+#emojiPop .emo{display:grid;grid-template-columns:repeat(6,36px);gap:4px}
+#emojiPop .emo button{font-size:20px;padding:4px;background:none;border:none}
+#emojiPop .deco{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#emojiPop .deco button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;font-size:11px;background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+#emojiPop .deco canvas{width:52px;height:36px}
+#emojiPop button:hover{background:var(--panel2);filter:brightness(1.2)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;background:#000c;padding:9px 16px;border-radius:20px;transition:.25s;pointer-events:none;z-index:99}
 #toast.on{opacity:1;transform:translateX(-50%)}
 .exSizes{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:6px 0}
@@ -192,6 +197,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
 
 <input id="fileImg" type="file" accept="image/*" multiple hidden>
 <input id="fileBg" type="file" accept="image/*" hidden>
+<input id="fileFont" type="file" hidden>
 <div id="emojiPop"></div>
 <div id="toast"></div>
 
@@ -253,8 +259,12 @@ const FONTS = [
   ['Zen Maru Gothic','やさしい丸ゴ'],['Mochiy Pop One','ポップ'],['RocknRoll One','ロックンロール'],
   ['Reggae One','筆っぽ太字'],['Kaisei Decol','明朝デコ'],['Noto Serif JP','明朝'],
   ['Yusei Magic','手書き'],['DotGothic16','ドット'],
+  ['LINE Seed JP','今っぽゴシック'],['Zen Kaku Gothic New','すっきりゴシック'],['M PLUS 1','エムプラス'],
+  ['Rampart One','立体文字'],['Potta One','筆ポップ'],['BIZ UDPGothic','読みやすいUD'],
 ];
-const EMOJIS = ['😱','🔥','💡','❗','❓','‼️','👉','👆','✨','💰','🎉','😂','👀','✅','❌','⚠️','⭐','💯','🤯','😭','🥺','💥','📈','🆕'];
+/* 自分で読み込んだフォント（IndexedDB の fonts に保存） [family, 表示名] */
+let myFonts = [];
+const EMOJIS = ['👑','🥇','🥈','🥉','💢','💦','😱','🔥','💡','❗','❓','‼️','👉','👆','✨','💰','🎉','😂','👀','✅','❌','⚠️','⭐','💯','🤯','😭','🥺','💥','📈','🆕'];
 const SWATCHES = ['#ffffff','#000000','#fff200','#ff9900','#e60033','#ff2d55','#00c853','#2979ff','#7c4dff','#8a7f72'];
 /* 文字スタイル（フチの太さは文字サイズに対する割合） */
 const TEXT_STYLES = [
@@ -294,6 +304,11 @@ function captureTextStyle(o) {
 }
 function loadMyStyles() { try { return JSON.parse(localStorage.getItem('st.myStyles') || '[]'); } catch (e) { return []; } }
 function saveMyStyles(list) { localStorage.setItem('st.myStyles', JSON.stringify(list)); }
+/* 図形の種類：[名前, レイヤーのアイコン]。LINE は線だけで描く（塗りなし） */
+const SHAPES = {rect: ['四角', '■'], ellipse: ['丸', '●'], arrow: ['矢印', '➜'],
+  ring: ['赤丸の囲み', '◯'], curve: ['手書き矢印', '↪'], maru: ['◯', '⭕'], batsu: ['×', '✕'],
+  bubble: ['吹き出し', '💬'], shout: ['叫び吹き出し', '🗯'], badge: ['丸バッジ', '🔴'], ribbon: ['リボン', '🎀'], star: ['ギザ星', '✴']};
+const LINE_SHAPES = new Set(['ring', 'curve', 'maru', 'batsu']);
 const COMMON = {x:0, y:0, rot:0, opacity:1, hidden:false, locked:false,
   animIn:'none', animDelay:0, animDur:.6, animLoop:'none'};
 const TEXT_DEF = {text:'テキスト', font:'Noto Sans JP', weight:900, size:110, italic:false,
@@ -436,11 +451,61 @@ function shapePath(o) {
     const head = Math.min(w * .45, h * .9), sh = h * .22, x0 = -w / 2, x1 = w / 2 - head;
     p.moveTo(x0, -sh); p.lineTo(x1, -sh); p.lineTo(x1, -h / 2); p.lineTo(w / 2, 0);
     p.lineTo(x1, h / 2); p.lineTo(x1, sh); p.lineTo(x0, sh); p.closePath();
+  } else if (o.type === 'ring') {  // 手書きっぽく少しゆがんで、終わりが重なる丸
+    const sw = o.strokeW / 2, rx = w / 2 - sw, ry = h / 2 - sw, N = 72, a0 = -Math.PI * .62, sweep = Math.PI * 2 + .5;
+    for (let i = 0; i <= N; i++) {
+      const a = a0 + sweep * i / N, k = 1 - .1 * i / N + .025 * Math.sin(a * 3 + .7);
+      i ? p.lineTo(Math.cos(a) * rx * k, Math.sin(a) * ry * k) : p.moveTo(Math.cos(a) * rx * k, Math.sin(a) * ry * k);
+    }
+  } else if (o.type === 'maru') p.ellipse(0, 0, Math.max(1, w / 2 - o.strokeW / 2), Math.max(1, h / 2 - o.strokeW / 2), 0, 0, Math.PI * 2);
+  else if (o.type === 'batsu') {
+    const i = o.strokeW / 2;
+    p.moveTo(-w / 2 + i, -h / 2 + i); p.lineTo(w / 2 - i, h / 2 - i); p.moveTo(w / 2 - i, -h / 2 + i); p.lineTo(-w / 2 + i, h / 2 - i);
+  } else if (o.type === 'curve') {
+    const g = curveGeom(o);
+    p.moveTo(g.x0, g.y0); p.quadraticCurveTo(g.cx, g.cy, g.ex, g.ey);
+  } else if (o.type === 'bubble') {  // 丸い吹き出し：しっぽは左下
+    const cy = -h * .08, rx = w / 2, ry = h * .42;
+    p.ellipse(0, cy, rx, ry, 0, Math.PI * .75, Math.PI * .62 + Math.PI * 2);
+    p.lineTo(-w * .34, h / 2); p.closePath();
+  } else if (o.type === 'shout' || o.type === 'star' || o.type === 'badge') {  // ギザギザ（叫び・星）と丸
+    const n = o.type === 'shout' ? 16 : 24, inner = o.type === 'shout' ? .74 : o.type === 'star' ? .86 : 1;
+    if (o.type === 'badge') p.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+    else for (let i = 0; i < n * 2; i++) {
+      const a = -Math.PI / 2 + Math.PI * i / n, jit = o.type === 'shout' ? 1 + .08 * Math.sin(i * 2.3) : 1;
+      const r = (i % 2 ? inner : 1) * jit, x = Math.cos(a) * w / 2 * r, y = Math.sin(a) * h / 2 * r;
+      i ? p.lineTo(x, y) : p.moveTo(x, y);
+    }
+    p.closePath();
+  } else if (o.type === 'ribbon') {
+    const n = Math.min(h * .35, w * .2);
+    p.moveTo(-w / 2, -h / 2); p.lineTo(w / 2, -h / 2); p.lineTo(w / 2 - n, 0); p.lineTo(w / 2, h / 2);
+    p.lineTo(-w / 2, h / 2); p.lineTo(-w / 2 + n, 0); p.closePath();
   } else rr(p, -w / 2, -h / 2, w, h, o.radius);
   return p;
 }
+/* 手書き矢印：左下から右上へ弧を描く。先端の矢じりの位置と向きも返す */
+function curveGeom(o) {
+  const w = o.w, h = o.h, sw = o.strokeW, head = Math.max(sw * 2.6, Math.min(w, h) * .22);
+  const x0 = -w / 2 + sw, y0 = h / 2 - sw, tx = w / 2 - sw, ty = -h / 2 + sw, cx = -w * .22, cy = -h * .5;
+  const ang = Math.atan2(ty - cy, tx - cx), f = o.flip ? -1 : 1;  // 反転：右下から左上へ
+  return {x0: x0 * f, y0, cx: cx * f, cy, tx: tx * f, ty, ex: (tx - Math.cos(ang) * head * .6) * f, ey: ty - Math.sin(ang) * head * .6,
+    ang: o.flip ? Math.PI - ang : ang, head};
+}
 function drawShape(c, o) {
   const p = shapePath(o);
+  if (LINE_SHAPES.has(o.type)) {  // 線だけの図形
+    c.save(); if (o.shadowOn) setShadow(c, o);
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = o.stroke; c.lineWidth = Math.max(1, o.strokeW); c.stroke(p);
+    if (o.type === 'curve') {
+      const g = curveGeom(o), hp = new Path2D(), a = g.ang, s = .5;
+      hp.moveTo(g.tx, g.ty);
+      hp.lineTo(g.tx - Math.cos(a - s) * g.head, g.ty - Math.sin(a - s) * g.head);
+      hp.lineTo(g.tx - Math.cos(a + s) * g.head, g.ty - Math.sin(a + s) * g.head); hp.closePath();
+      c.fillStyle = o.stroke; c.fill(hp); c.stroke(hp);
+    }
+    c.restore(); return;
+  }
   c.save(); if (o.shadowOn) setShadow(c, o);
   c.fillStyle = hexA(o.fill, o.fillA); c.fill(p); c.restore();
   if (o.strokeW > 0) { c.lineJoin = 'round'; c.strokeStyle = o.stroke; c.lineWidth = o.strokeW; c.stroke(p); }
@@ -766,13 +831,49 @@ function restoreHist() {
 }
 function updateUndo() { $('#bUndo').disabled = hIndex <= 0; $('#bRedo').disabled = hIndex >= history.length - 1; }
 
+/* ---------- 自分のフォント ---------- */
+async function registerFont(rec) {
+  const face = new FontFace(rec.family, rec.data);
+  await face.load(); document.fonts.add(face);
+  if (!myFonts.some(f => f[0] === rec.family)) myFonts.push([rec.family, rec.name]);
+}
+async function loadMyFonts() {
+  try {
+    const list = await idb('readonly', s => s.getAll(), 'fonts');
+    for (const rec of list.sort((a, b) => a.added - b.added)) await registerFont(rec).catch(e => console.warn('font', rec.name, e));
+    if (list.length) refreshAll();
+  } catch (e) { console.warn(e); }
+}
+async function addFontFile(file) {
+  if (!file) return;
+  if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) { toast('.ttf / .otf / .woff / .woff2 のファイルを選んでね'); return; }
+  const name = file.name.replace(/\.[^.]+$/, '');
+  const rec = {id: uid(), family: 'my-' + name, name, data: await file.arrayBuffer(), added: Date.now()};
+  try { await registerFont(rec); } catch (e) { toast('このファイルはフォントとして読めませんでした'); return; }
+  const old = (await idb('readonly', s => s.getAll(), 'fonts')).filter(r => r.family === rec.family);
+  await idb('readwrite', s => { old.forEach(r => s.delete(r.id)); s.put(rec); }, 'fonts');
+  const o = getSel();
+  if (o && o.type === 'text') { o.font = rec.family; fontAsked.clear(); changed(true); }
+  else refreshAll();
+  toast(`「${name}」を読み込んだよ`);
+}
+async function removeMyFont(family) {
+  const name = myFonts.find(f => f[0] === family)?.[1] || family;
+  if (!confirm(`「${name}」を一覧から消す？（このフォントを使っている文字はゴシックで表示されます）`)) return;
+  const recs = (await idb('readonly', s => s.getAll(), 'fonts')).filter(r => r.family === family);
+  await idb('readwrite', s => recs.forEach(r => s.delete(r.id)), 'fonts');
+  myFonts = myFonts.filter(f => f[0] !== family);
+  refreshAll(); toast('消したよ');
+}
+
 /* ---------- 保存 (IndexedDB) ---------- */
 const DB = new Promise((res, rej) => {
-  const r = indexedDB.open('sns-thumb', 2);
+  const r = indexedDB.open('sns-thumb', 3);
   r.onupgradeneeded = () => {
     const db = r.result;
     if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', {keyPath: 'id'});
     if (!db.objectStoreNames.contains('templates')) db.createObjectStore('templates', {keyPath: 'id'});
+    if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', {keyPath: 'id'});
   };
   r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
 });
@@ -1170,7 +1271,7 @@ function refreshPanels() { buildProps(); buildLayers(); updateLayerOps(); }
 function updateLayerOps() { const has = !!getSel(); ['#lUp', '#lDown', '#lDup', '#lDel'].forEach(s => $(s).disabled = !has); }
 function layerName(o) {
   if (o.type === 'text') return o.text.replace(/\n/g, ' ').slice(0, 18) || '(空のテキスト)';
-  return {image: '画像', rect: '四角', ellipse: '丸', arrow: '矢印'}[o.type];
+  return o.type === 'image' ? '画像' : SHAPES[o.type]?.[0] || o.type;
 }
 function buildLayers() {
   const box = $('#layers'); box.innerHTML = '';
@@ -1178,7 +1279,7 @@ function buildLayers() {
     const r = document.createElement('div');
     r.className = 'layer' + (isSel(o) ? ' on' : '') + (o.hidden ? ' hid' : '');
     r.dataset.id = o.id;
-    r.innerHTML = `<span class="grip" title="ドラッグで並べ替え">⋮⋮</span><span class="ty">${{text: 'T', image: '🖼', rect: '■', ellipse: '●', arrow: '➜'}[o.type]}</span><span class="nm"></span>
+    r.innerHTML = `<span class="grip" title="ドラッグで並べ替え">⋮⋮</span><span class="ty">${{text: 'T', image: '🖼'}[o.type] || SHAPES[o.type]?.[1] || '■'}</span><span class="nm"></span>
       <button data-a="vis" title="表示/非表示">${o.hidden ? '◌' : '👁'}</button><button data-a="lock" title="ロック">${o.locked ? '🔒' : '🔓'}</button>`;
     r.querySelector('.nm').textContent = layerName(o);
     r.onclick = e => {
@@ -1439,7 +1540,11 @@ function buildProps() {
     ta.oninput = () => { o.text = ta.value; changed(); };
     s.appendChild(ta);
     styleGrid(s, o);
-    fSelect(s, o, 'font', 'フォント', FONTS);
+    fSelect(s, o, 'font', 'フォント', [...FONTS, ...myFonts.map(([f, n]) => [f, '★ ' + n]),
+      ...(FONTS.some(f => f[0] === o.font) || myFonts.some(f => f[0] === o.font) ? [] : [[o.font, o.font.replace(/^my-/, '') + '（この端末にない）']])]);
+    const mine = myFonts.find(f => f[0] === o.font);
+    fBtns(s, [['＋自分のフォントを読み込む', () => $('#fileFont').click(), '.ttf / .otf / .woff / .woff2'],
+      ...(mine ? [['このフォントを一覧から消す', () => removeMyFont(mine[0])]] : [])]);
     fSelect(s, o, 'weight', '太さ', [[400, '普通'], [700, '太字'], [900, '極太']]);
     fRange(s, o, 'size', 'サイズ', 8, 500);
     fSeg(s, o, 'align', '揃え', [['left', '左'], ['center', '中央'], ['right', '右']]);
@@ -1472,11 +1577,16 @@ function buildProps() {
     s = sec('フチ'); fColor(s, o, 'border', '色'); fRange(s, o, 'borderW', '太さ', 0, 60);
     shadowSec(o);
   } else {
-    const s = sec({rect: '四角', ellipse: '丸', arrow: '矢印'}[o.type]);
+    const s = sec(SHAPES[o.type]?.[0] || '図形');
     fRange(s, o, 'w', '幅', 4, doc.w * 2); fRange(s, o, 'h', '高さ', 4, doc.h * 2);
-    fColor(s, o, 'fill', '塗り・濃さ', 'fillA'); swatches(s, o, 'fill');
-    if (o.type === 'rect') fRange(s, o, 'radius', '角丸', 0, 400);
-    fColor(s, o, 'stroke', '線の色'); fRange(s, o, 'strokeW', '線の太さ', 0, 60);
+    if (LINE_SHAPES.has(o.type)) {
+      fColor(s, o, 'stroke', '線の色'); swatches(s, o, 'stroke'); fRange(s, o, 'strokeW', '線の太さ', 1, 80);
+      if (o.type === 'curve') fBtns(s, [['左右を反転', () => { o.flip = !o.flip; changed(true); }]]);
+    } else {
+      fColor(s, o, 'fill', '塗り・濃さ', 'fillA'); swatches(s, o, 'fill');
+      if (o.type === 'rect') fRange(s, o, 'radius', '角丸', 0, 400);
+      fColor(s, o, 'stroke', '線の色'); fRange(s, o, 'strokeW', '線の太さ', 0, 60);
+    }
     shadowSec(o);
   }
   commonSec(o);
@@ -1743,23 +1853,82 @@ $('#exCopy').onclick = async () => {
 
 /* スタンプ */
 const pop = $('#emojiPop');
-EMOJIS.forEach(em => { const b = document.createElement('button'); b.textContent = em; b.onclick = () => {
-  const u = Math.min(doc.w / 1280, doc.h / 720);
-  addObj(mk('text', {text: em, size: 170 * u, strokeW: 0, shadowOn: true, shadowA: .35, weight: 400, x: doc.w / 2, y: doc.h / 2}));
-  pop.style.display = 'none'; }; pop.appendChild(b); });
+/* 飾り：図形（必要なら上に文字も置いて、まとめて選んだ状態にする） */
+const T0 = {strokeW: 0, stroke2W: 0, shadowOn: false};
+const DECOS = [
+  ['ring', '赤丸の囲み', u => [mk('ring', {w: 340*u, h: 220*u, stroke: '#ff1f3d', strokeW: 14*u, shadowOn: true, shadowA: .35, shadowBlur: 8*u, shadowX: 0, shadowY: 3*u})]],
+  ['curve', '手書き矢印', u => [mk('curve', {w: 260*u, h: 200*u, stroke: '#ff1f3d', strokeW: 16*u, shadowOn: true, shadowA: .35, shadowBlur: 8*u, shadowX: 0, shadowY: 3*u})]],
+  ['maru', '◯', u => [mk('maru', {w: 220*u, h: 220*u, stroke: '#ff1f3d', strokeW: 30*u})]],
+  ['batsu', '×', u => [mk('batsu', {w: 200*u, h: 200*u, stroke: '#2a6cff', strokeW: 32*u})]],
+  ['bubble', '吹き出し', u => [mk('bubble', {w: 440*u, h: 260*u, fill: '#ffffff', stroke: '#111111', strokeW: 6*u}),
+    mk('text', {...T0, text: 'ほんとに？', size: 60*u, fill: '#111111', dy: -20*u})]],
+  ['shout', '叫び', u => [mk('shout', {w: 480*u, h: 320*u, fill: '#fff200', stroke: '#111111', strokeW: 6*u}),
+    mk('text', {...T0, text: 'まじか!!', size: 72*u, fill: '#e60033', font: 'Dela Gothic One', weight: 400})]],
+  ['badge', '丸バッジ', u => [mk('badge', {w: 200*u, h: 200*u, fill: '#e60033', stroke: '#ffffff', strokeW: 8*u, shadowOn: true, shadowA: .3, shadowBlur: 12*u, shadowX: 0, shadowY: 4*u}),
+    mk('text', {...T0, text: 'NEW', size: 64*u, fill: '#ffffff', font: 'Dela Gothic One', weight: 400})]],
+  ['ribbon', 'リボン', u => [mk('ribbon', {w: 380*u, h: 100*u, fill: '#e60033', shadowOn: true, shadowA: .3, shadowBlur: 10*u, shadowX: 0, shadowY: 4*u}),
+    mk('text', {...T0, text: '保存版', size: 54*u, fill: '#ffffff'})]],
+  ['star', 'ギザ星', u => [mk('star', {w: 230*u, h: 230*u, fill: '#ffd400', stroke: '#e60033', strokeW: 6*u, rot: -10}),
+    mk('text', {...T0, text: '5選', size: 66*u, fill: '#e60033', font: 'Dela Gothic One', weight: 400, rot: -10})]],
+];
+/* 効果音の文字 */
+const SFX = [
+  ['ドーン', {fill: '#fff200', grad: true, fill2: '#ff8a00', stroke: '#111111', stroke2: '#ffffff', rot: -8}],
+  ['!?', {fill: '#ff1f3d', grad: false, stroke: '#ffffff', stroke2: '#111111', rot: 8}],
+  ['ガーン', {fill: '#6b5bff', grad: true, fill2: '#2a1d8f', stroke: '#ffffff', stroke2: '#111111', rot: 5}],
+];
+function addGroup(objs) {
+  const cx = doc.w / 2, cy = doc.h / 2;
+  objs.forEach(o => { o.x = cx; o.y = cy + (o.dy || 0); delete o.dy; doc.objects.push(o); });
+  selectOnly(objs[0].id); objs.slice(1).forEach(o => extra.add(o.id));
+  refreshAll(); commit();
+  if (objs.length > 1) toast('まとめて選んだ状態だよ。文字はダブルクリックで書き換え');
+}
+function decoThumb(make) {
+  const c = document.createElement('canvas'); c.width = 104; c.height = 72;
+  const g = c.getContext('2d'), objs = make(.22);
+  objs.forEach(o => { if (o.type === 'text') textLayout(o, g); });
+  const sc = Math.min(1, 96 / Math.max(...objs.map(o => o.w || 1)), 64 / Math.max(...objs.map(o => o.h || 1)));
+  g.translate(52, 36); g.scale(sc, sc);
+  objs.forEach(o => { o.x = 0; o.y = o.dy || 0; if (o.type === 'text') { o.size *= .9; } drawObj(g, o, null, {w: 104, h: 72}); });
+  return c;
+}
+function buildStampPop() {
+  pop.innerHTML = '<h5>飾り</h5><div class="deco" id="decoGrid"></div><h5>効果音の文字</h5><div class="deco" id="sfxGrid"></div><h5>絵文字</h5><div class="emo" id="emoGrid"></div>';
+  DECOS.forEach(([k, name, make]) => {
+    const b = document.createElement('button'); b.append(decoThumb(make), name);
+    b.onclick = () => { addGroup(make(Math.min(doc.w / 1280, doc.h / 720))); pop.style.display = 'none'; };
+    $('#decoGrid').appendChild(b);
+  });
+  SFX.forEach(([text, st]) => {
+    const make = u => [mk('text', {text, size: 150 * u, font: 'Dela Gothic One', weight: 400, strokeW: 12 * u, stroke2W: 9 * u, skew: 10, shadowOn: true, shadowA: .4, shadowBlur: 10 * u, shadowX: 0, shadowY: 6 * u, ...st})];
+    const b = document.createElement('button'); b.append(decoThumb(make), text);
+    b.onclick = () => { addGroup(make(Math.min(doc.w / 1280, doc.h / 720))); pop.style.display = 'none'; };
+    $('#sfxGrid').appendChild(b);
+  });
+  EMOJIS.forEach(em => { const b = document.createElement('button'); b.textContent = em; b.onclick = () => {
+    const u = Math.min(doc.w / 1280, doc.h / 720);
+    addObj(mk('text', {text: em, size: 170 * u, strokeW: 0, shadowOn: true, shadowA: .35, weight: 400, x: doc.w / 2, y: doc.h / 2}));
+    pop.style.display = 'none'; }; $('#emoGrid').appendChild(b); });
+}
+buildStampPop();
+if (document.fonts) document.fonts.ready.then(buildStampPop);  // フォントが読めたら見本を描き直す
 
 /* ツール */
 document.querySelectorAll('#tools [data-add]').forEach(b => b.onclick = e => {
   const k = b.dataset.add;
   if (k === 'emoji') {
     const r = b.getBoundingClientRect();
-    pop.style.left = r.right + 8 + 'px'; pop.style.top = Math.min(r.top, innerHeight - 260) + 'px';
-    pop.style.display = pop.style.display === 'grid' ? 'none' : 'grid'; e.stopPropagation(); return;
+    pop.style.left = r.right + 8 + 'px';
+    pop.style.display = pop.style.display === 'grid' ? 'none' : 'grid';
+    pop.style.top = Math.max(8, Math.min(r.top, innerHeight - pop.offsetHeight - 8)) + 'px';
+    e.stopPropagation(); return;
   }
   addTool(k);
 });
 document.addEventListener('click', e => { if (!pop.contains(e.target)) pop.style.display = 'none'; });
 $('#fileImg').onchange = e => { [...e.target.files].forEach(f => addImageFile(f)); e.target.value = ''; };
+$('#fileFont').onchange = e => { addFontFile(e.target.files[0]); e.target.value = ''; };
 $('#fileBg').onchange = e => { setBgFile(e.target.files[0]); e.target.value = ''; };
 
 /* ドロップ・貼り付け */
@@ -1770,6 +1939,7 @@ stage.addEventListener('drop', e => {
   e.preventDefault(); stage.classList.remove('drop');
   const at = e.target === cv ? pt(e) : null;
   [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach(f => addImageFile(f, at));
+  [...e.dataTransfer.files].filter(f => /\.(ttf|otf|woff2?)$/i.test(f.name)).forEach(addFontFile);
 });
 let clip = null;
 const isTyping = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
@@ -1827,6 +1997,7 @@ window.addEventListener('offline', () => toast('オフラインです。一度�
   try { if (last) ok = await openProject(last); } catch (e) { console.error(e); }
   if (!ok) newProject(1280, 720, 'impact');
   if (document.fonts) document.fonts.ready.then(render);
+  loadMyFonts();
 })();
 </script>
 </body>
