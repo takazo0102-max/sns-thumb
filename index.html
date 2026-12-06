@@ -107,6 +107,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .card canvas,.card img{display:block;width:100%;height:auto;background:#000}
 .card .meta{padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .card .meta small{color:var(--muted)}
+.palDots{display:flex;gap:3px}.palDots i{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.5)}
 #emojiPop{position:fixed;display:none;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;grid-template-columns:1fr;gap:4px;box-shadow:0 8px 30px rgba(0,0,0,.5);max-height:86vh;overflow:auto;width:256px}
 #emojiPop h5{margin:6px 2px 2px;font-size:11px;color:var(--mut, #9aa0aa);font-weight:600}
 #emojiPop .emo{display:grid;grid-template-columns:repeat(6,36px);gap:4px}
@@ -164,6 +165,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
   <button id="bNew">新規</button>
   <button id="bProjects">保存一覧</button>
   <button id="bTpl">テンプレ</button>
+  <button id="bPal" title="今のデザインの色を組み合わせごと塗りかえる">配色</button>
   <button id="bSet" title="サムネ・OP・章カード・名前テロップ・終了画面をまとめて作る">横動画セット</button>
   <span class="sp"></span>
   <button id="bUndo" title="元に戻す (⌘Z)">↶</button>
@@ -232,6 +234,11 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
     <textarea id="setStamps" rows="6" style="width:100%;margin-top:6px" readonly></textarea>
     <div class="exRow"><button id="setCopyStamps">コピー</button><span class="hint">x:xx を CUTTO で見た時間に書き換えてね。0:00 から始まって3つ以上、それぞれ10秒以上が YouTube の条件。</span></div>
   </details>
+</dialog>
+<dialog id="dPal">
+  <div class="dlgHd"><h3>配色セット</h3><button data-close>閉じる</button></div>
+  <p class="hint">今のデザインの配置はそのまま、色だけ塗りかえます。写真の色は変わりません。塗りかえたあと読みにくくなる文字は、色を自動で直します（↶で戻せる）。</p>
+  <div class="grid" id="palGrid"></div>
 </dialog>
 <dialog id="dTpl">
   <div class="dlgHd"><h3>テンプレートから始める</h3><button data-close>閉じる</button></div>
@@ -723,7 +730,9 @@ function computeRead(d) {
   const oc = document.createElement('canvas'); oc.width = Math.round(d.w * s); oc.height = Math.round(d.h * s);
   const x = oc.getContext('2d', {willReadFrequently: true});
   d.objects.forEach((o, i) => {
-    if (o.type !== 'text' || o.hidden || !/[\p{L}\p{N}]/u.test(o.text)) return;  // 記号だけ（飾りの“など）は見ない
+    if (o.type !== 'text' || o.hidden || !String(o.text).trim()) return;
+    // 文字のない飾り（“ や絵文字だけ）は見ない。○○〜○○ のような伏せ字は見る
+    if (!/[\p{L}\p{N}]/u.test(o.text) && ([...o.text.trim()].length <= 2 || /\p{Extended_Pictographic}/u.test(o.text))) return;
     const fills = o.grad ? [lumHex(o.fill), lumHex(o.fill2)] : [lumHex(o.fill)], min = o.size * .025;
     // 文字のすぐ外側の色：太さが足りるフチ → 帯 → 後ろの絵
     let edge = null, against = 'bg';
@@ -1903,6 +1912,77 @@ $('#tplSave').onclick = async () => {
   await idb('readwrite', st => st.put({id: uid(), name: name || 'マイテンプレ', created: Date.now(), doc: clone(doc), assets: usedAssets(doc)}), 'templates');
   showMyTemplates(); toast('テンプレに保存しました');
 };
+/* 配色セット：今のデザインの色だけを、組み合わせごと塗りかえる
+   bg/bg2 = 背景と大きいパーツ、main = いちばん大きい文字、edge = 内フチ、edge2 = 外フチ、sub = ほかの文字、accent/accent2 = 図形・帯 */
+const PALETTES = [
+  {name:'黄×黒', bg:'#111111', bg2:'#2b2b2b', main:'#ffe600', main2:'#ffb300', edge:'#000000', edge2:'#ffffff', sub:'#ffffff', accent:'#ffe600', accent2:'#ffffff'},
+  {name:'黄×紺', bg:'#0f1d4a', bg2:'#1b2f6e', main:'#ffe600', main2:'#ffb300', edge:'#0a1230', edge2:'#ffffff', sub:'#ffffff', accent:'#ffe600', accent2:'#ffffff'},
+  {name:'青×オレンジ', bg:'#0b4dcc', bg2:'#08307f', main:'#ffffff', edge:'#08245e', edge2:'#ffffff', sub:'#ffb020', accent:'#ff7a00', accent2:'#ffffff'},
+  {name:'緑×赤', bg:'#0f7a3d', bg2:'#0a5129', main:'#ffffff', edge:'#0a2e18', edge2:'#ffffff', sub:'#ffe600', accent:'#e60033', accent2:'#ffe600'},
+  {name:'紫×黄', bg:'#4b1d8f', bg2:'#2e0f5c', main:'#ffe600', main2:'#ffb300', edge:'#1e0b3d', edge2:'#ffffff', sub:'#ffffff', accent:'#ffe600', accent2:'#ff6ad5'},
+  {name:'ダーク×ネオン緑', bg:'#0b1020', bg2:'#16203a', main:'#39ff88', edge:'#000000', edge2:'#39ff88', sub:'#ffffff', accent:'#39ff88', accent2:'#ffffff'},
+  {name:'ダーク×ネオンピンク', bg:'#120b1f', bg2:'#24163d', main:'#ff3fa4', edge:'#000000', edge2:'#ffffff', sub:'#ffffff', accent:'#ff3fa4', accent2:'#00e5ff'},
+  {name:'白×赤', bg:'#ffffff', bg2:'#f1f1f1', main:'#111111', edge:'#ffffff', edge2:'#111111', sub:'#e60033', accent:'#e60033', accent2:'#111111'},
+  {name:'生成り×紺', bg:'#f7f3ea', bg2:'#ebe4d4', main:'#1a2a6c', edge:'#ffffff', edge2:'#1a2a6c', sub:'#b8431b', accent:'#1a2a6c', accent2:'#e8743b'},
+  {name:'水色×ネイビー', bg:'#e6f6fa', bg2:'#c9ecf4', main:'#0b3a5b', edge:'#ffffff', edge2:'#0b3a5b', sub:'#0a7d8f', accent:'#12b5c9', accent2:'#0b3a5b'},
+];
+/* lum に対して、いちばん明るさの差がつく色を候補から選ぶ */
+const bestFor = (L, list) => list.reduce((a, c) => contrastL(lumHex(c), L) > contrastL(lumHex(a), L) ? c : a);
+function applyPalette(d, p) {
+  const b = d.bg;
+  if (b.type === 'color') b.color = p.bg;
+  else if (b.type === 'gradient') { b.c1 = p.bg; b.c2 = p.bg2; }
+  if (b.pattern && b.pattern !== 'none') b.patColor = p.sub;
+  const texts = d.objects.filter(o => o.type === 'text'), maxSize = Math.max(0, ...texts.map(o => o.size));
+  let big = 0, small = 0, bands = 0;
+  for (const o of d.objects) {
+    if (o.type === 'image') continue;
+    if (o.type === 'text') {
+      const isMain = o.size >= maxSize * .85;
+      if (o.band) {  // 帯は差し色、文字は帯の上で読める色
+        o.bandColor = [p.accent, p.accent2][bands++ % 2];
+        o.fill = bestFor(lumHex(o.bandColor), [p.bg, p.main, p.sub, p.edge, '#ffffff', '#111111']); o.grad = false;
+      } else {
+        o.fill = isMain ? p.main : p.sub;
+        if (o.grad) { if (isMain && p.main2) o.fill2 = p.main2; else o.grad = false; }
+      }
+      if (o.strokeW > 0) o.stroke = p.edge;
+      if (o.stroke2W > 0) o.stroke2 = p.edge2;
+      continue;
+    }
+    if (LINE_SHAPES.has(o.type)) { o.stroke = p.accent; continue; }
+    const area = o.w * o.h / (d.w * d.h);
+    if (o.fillA != null && o.fillA < .5) o.fill = p.sub;            // うすいカードは文字色を薄く敷く
+    else if (area >= .2) o.fill = [p.bg2, p.accent][big++ % 2];      // 画面を分ける大きい面
+    else o.fill = [p.accent, p.accent2][small++ % 2];
+    if (o.strokeW > 0) o.stroke = p.edge;
+  }
+  // 塗りかえた結果で読みにくくなった文字を直す
+  for (const [id, r] of computeRead(d)) {
+    if (!r.bad) continue;
+    const o = d.objects.find(x => x.id === id);
+    if (r.against === 'stroke') {
+      const fl = lumHex(o.fill), c = bestFor(fl, [p.edge, p.edge2, '#000000', '#ffffff']);
+      if (o.strokeW >= o.size * .025) o.stroke = c; else o.stroke2 = c;
+    } else if (r.against === 'band') o.fill = bestFor(lumHex(o.bandColor), ['#ffffff', '#111111']);
+    else { o.fill = bestFor(r.bgL, [p.main, p.sub, p.edge, p.bg, '#ffffff', '#111111']); o.grad = false; }
+  }
+  return d;
+}
+async function openPalettes() {
+  const g = $('#palGrid'); g.innerHTML = '';
+  for (const p of PALETTES) {
+    const d = applyPalette(clone(doc), p);
+    const card = document.createElement('div'); card.className = 'card';
+    const im = new Image(); im.src = thumbURL(d); card.appendChild(im);
+    const dots = [p.bg, p.main, p.sub, p.accent].map(c => `<i style="background:${c}"></i>`).join('');
+    card.insertAdjacentHTML('beforeend', `<div class="meta"><b>${p.name}</b><span class="palDots">${dots}</span></div>`);
+    card.onclick = () => { applyPalette(doc, p); refreshAll(); commit(); $('#dPal').close(); toast(`「${p.name}」にしたよ（↶で戻せる）`); };
+    g.appendChild(card);
+  }
+  $('#dPal').showModal();
+}
+$('#bPal').onclick = openPalettes;
 $('#bTpl').onclick = async () => {
   showMyTemplates();
   // 文字の幅を測って並べるテンプレがあるので、使うフォントを先に読んでおく
