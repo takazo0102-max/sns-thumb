@@ -1005,6 +1005,79 @@ const TEMPLATES = {
       T('回数を気にせず', 38, .78, .634, {weight:700, fill:'#5b6170'}),
       T('使い放題', 50, .78, .754, {fill:'#ffffff', band:true, bandColor:'#2152d6', bandPad:16*u, bandR:14*u}),
     ]}; }},
+  num: {name:'数字ドン', make(w, h) { const u = Math.min(w / 1280, h / 720), N = {strokeW:0, stroke2W:0, shadowOn:false};
+    return {
+    bg: {...clone(BG_DEF), color:'#101828', pattern:'dots', patColor:'#ffffff', patA:.05, vignette:.4},
+    objects: [
+      mk('text', {...N, text:'知らないと損する', size:44*u, fill:'#101828', band:true, bandColor:'#ffe600', bandPad:14*u, bandR:8*u, x:w*.5, y:h*.13}),
+      mk('text', {text:'5', size:470*u, font:'Dela Gothic One', weight:400, fill:'#fff200', grad:true, fill2:'#ff8a00', strokeW:16*u, stroke:'#000000', stroke2W:10*u, stroke2:'#ffffff', shadowOn:true, shadowA:.5, shadowBlur:20*u, shadowX:0, shadowY:10*u, x:w*.3, y:h*.57}),
+      mk('text', {...N, text:'つの\nコツ', size:150*u, fill:'#ffffff', lineHeight:1.05, x:w*.66, y:h*.5}),
+      mk('text', {...N, text:'初心者がやりがち', size:50*u, fill:'#ffffff', band:true, bandColor:'#e60033', bandPad:14*u, bandR:8*u, x:w*.66, y:h*.83}),
+    ]}; }},
+  vs: {name:'VS 比較', make(w, h) { const u = Math.min(w / 1280, h / 720), S = {strokeW:12*u, stroke:'#000000', stroke2W:0, shadowOn:true, shadowA:.4, shadowBlur:14*u, shadowX:0, shadowY:6*u};
+    return {
+    bg: {...clone(BG_DEF), color:'#111111'},
+    objects: [
+      mk('rect', {w:w/2, h:h, x:w*.25, y:h/2, fill:'#1e5eff'}),
+      mk('rect', {w:w/2, h:h, x:w*.75, y:h/2, fill:'#e60033'}),
+      mk('text', {...S, text:'手作業', size:120*u, fill:'#ffffff', x:w*.22, y:h*.44}),
+      mk('text', {...S, text:'ツール', size:120*u, fill:'#ffffff', x:w*.78, y:h*.44}),
+      mk('ellipse', {w:200*u, h:200*u, x:w/2, y:h*.44, fill:'#ffe600', strokeW:10*u, stroke:'#000000', shadowOn:true, shadowA:.4, shadowBlur:16*u, shadowX:0, shadowY:6*u}),
+      mk('text', {text:'VS', size:104*u, font:'Dela Gothic One', weight:400, fill:'#111111', strokeW:0, stroke2W:0, shadowOn:false, skew:8, x:w/2, y:h*.44}),
+      mk('text', {text:'どっちが早い？', size:66*u, fill:'#111111', strokeW:0, stroke2W:0, shadowOn:false, band:true, bandColor:'#ffffff', bandPad:16*u, bandR:10*u, x:w/2, y:h*.84}),
+    ]}; }},
+  quote: {name:'ひとこと＋赤枠', make(w, h) { const u = Math.min(w / 1280, h / 720), N = {strokeW:0, stroke2W:0, shadowOn:false, fill:'#1d1d1f'};
+    const size = 112 * u, y2 = h * .56;
+    // 2行目は「まだ」「手で」「やってる？」を並べて、まん中の言葉だけ赤い枠で囲む
+    const parts = ['まだ', '手で', 'やってる？'].map((text, i) => mk('text', {...N, text, size, fill: i === 1 ? '#e60033' : '#1d1d1f'}));
+    parts.forEach(o => textLayout(o, ctx));
+    const gap = 30 * u, total = parts.reduce((a, o) => a + o.w, 0) + gap * 2;
+    let x = (w - total) / 2;
+    parts.forEach(o => { o.x = x + o.w / 2; o.y = y2; x += o.w + gap; });
+    const key = parts[1];
+    return {
+    bg: {...clone(BG_DEF), color:'#f7f5f0'},
+    objects: [
+      mk('text', {...N, text:'“', size:320*u, fill:'#e3ddd2', font:'Noto Serif JP', x:w*.12, y:h*.26}),
+      mk('text', {...N, text:'図面の変換、', size, x:w/2, y:h*.36}),
+      ...parts,
+      mk('ring', {w:key.w + 44*u, h:key.h + 26*u, x:key.x, y:key.y, stroke:'#e60033', strokeW:10*u, rot:-3}),
+      mk('text', {...N, text:'— 現場でよく聞くひとこと', size:38*u, weight:700, fill:'#8a8378', x:w/2, y:h*.83}),
+    ]}; }},
+  dark3: {name:'3色ダーク', make(w, h) { const u = Math.min(w / 1280, h / 720), L = 90 * u, G = '#39ff88', N = {strokeW:0, stroke2W:0, shadowOn:false};
+    const t1 = leftAt(mk('text', {...N, text:'AIで', size:150*u, fill:'#ffffff', align:'left', font:'LINE Seed JP'}), L);
+    const t2 = leftAt(mk('text', {...N, text:'図面チェック', size:150*u, fill:G, align:'left', font:'LINE Seed JP'}), L);
+    const chip = leftAt(mk('text', {...N, text:'2026年版', size:40*u, fill:'#0b1020', band:true, bandColor:G, bandPad:12*u, bandR:20*u, weight:700, font:'LINE Seed JP'}), L);
+    t1.y = h * .42; t2.y = h * .64; chip.y = h * .2;
+    return {
+    bg: {...clone(BG_DEF), color:'#0b1020', pattern:'grid', patColor:G, patA:.05, vignette:.45},
+    objects: [
+      mk('ellipse', {w:620*u, h:620*u, x:w*.93, y:h*.5, fill:G, fillA:.04, strokeW:3*u, stroke:G}),
+      mk('ellipse', {w:400*u, h:400*u, x:w*.93, y:h*.5, fill:G, fillA:0, strokeW:2*u, stroke:G}),
+      chip, t1, t2,
+      mk('rect', {w:200*u, h:10*u, fill:G, radius:5*u, x:L + 100*u, y:h*.82}),
+    ]}; }},
+  top3: {name:'ランキング TOP3', make(w, h) { const u = Math.min(w / 1280, h / 720), N = {strokeW:0, stroke2W:0, shadowOn:false};
+    const rows = [['🥇', '1位のツール名'], ['🥈', '2位のツール名'], ['🥉', '3位のツール名']], ys = [.4, .62, .84], barX = w * .56, barW = w * .66;
+    const objs = [mk('text', {text:'おすすめ TOP3', size:96*u, fill:'#ffe600', strokeW:10*u, stroke:'#1a0f3d', stroke2W:0, shadowOn:true, shadowA:.4, shadowBlur:12*u, shadowX:0, shadowY:6*u, font:'Dela Gothic One', weight:400, x:w/2, y:h*.15})];
+    rows.forEach(([medal, name], i) => {
+      const y = h * ys[i];
+      objs.push(mk('rect', {w:barW, h:118*u, x:barX, y, fill:'#ffffff', fillA:i === 0 ? .2 : .1, radius:18*u}));
+      objs.push(mk('text', {...N, text:medal, size:96*u, weight:400, x:barX - barW / 2 - 70*u, y}));
+      objs.push(leftAt(mk('text', {...N, text:name, size:62*u, fill:'#ffffff', align:'left', y}), barX - barW / 2 + 40*u));
+    });
+    return {bg: {...clone(BG_DEF), type:'gradient', c1:'#3a1c71', c2:'#11163a', angle:120}, objects: objs}; }},
+  insta: {name:'インスタ表紙（縦）', size:{w:1080, h:1350}, make(w, h) { const u = Math.min(w / 1080, h / 1350), N = {strokeW:0, stroke2W:0, shadowOn:false};
+    return {
+    bg: {...clone(BG_DEF), color:'#fdf2e9', pattern:'dots', patColor:'#e8743b', patA:.08},
+    objects: [
+      mk('text', {...N, text:'まとめ', size:52*u, fill:'#ffffff', band:true, bandColor:'#e8743b', bandPad:16*u, bandR:30*u, weight:700, x:w/2, y:h*.16}),
+      mk('text', {...N, text:'現場で使える\nアプリ', size:124*u, fill:'#2b2b2b', lineHeight:1.2, x:w/2, y:h*.38}),
+      mk('text', {text:'5選', size:300*u, font:'Dela Gothic One', weight:400, fill:'#e8743b', strokeW:0, stroke2W:0, shadowOn:false, x:w/2, y:h*.64}),
+      mk('ribbon', {w:440*u, h:96*u, fill:'#2b2b2b', x:w/2, y:h*.86}),
+      mk('text', {...N, text:'🔖 保存してね', size:46*u, fill:'#ffffff', weight:700, x:w/2, y:h*.86}),
+      mk('text', {...N, text:'スワイプ →', size:34*u, fill:'#8a7f72', weight:700, x:w*.82, y:h*.95}),
+    ]}; }},
   minimal: {name:'ミニマル', make(w, h) { const u = Math.min(w / 1280, h / 720); return {
     bg: {...clone(BG_DEF), color:'#ffffff'},
     objects: [
@@ -1716,16 +1789,19 @@ $('#tplSave').onclick = async () => {
   await idb('readwrite', st => st.put({id: uid(), name: name || 'マイテンプレ', created: Date.now(), doc: clone(doc), assets: usedAssets(doc)}), 'templates');
   showMyTemplates(); toast('テンプレに保存しました');
 };
-$('#bTpl').onclick = () => {
+$('#bTpl').onclick = async () => {
   showMyTemplates();
+  // 文字の幅を測って並べるテンプレがあるので、使うフォントを先に読んでおく
+  const sample = 'まだ手でやってる？図面の変換、AIで図面チェック2026年版1位2位3位のツール名おすすめTOP3';
+  await Promise.all(['Noto Sans JP', 'LINE Seed JP', 'Dela Gothic One'].flatMap(f => [700, 900].map(wt => document.fonts.load(`${wt} 60px "${f}"`, sample)))).catch(() => {});
   const g = $('#tplGrid'); g.innerHTML = '';
   for (const [k, t] of Object.entries(TEMPLATES)) {
-    const d = newDoc(doc.w, doc.h); applyTemplateTo(d, k);
+    const sz = t.size || {w: doc.w, h: doc.h}, d = newDoc(sz.w, sz.h); applyTemplateTo(d, k);
     const card = document.createElement('div'); card.className = 'card';
     const c = document.createElement('canvas'), s = 400 / d.w; c.width = 400; c.height = Math.round(d.h * s);
     const x = c.getContext('2d'); x.scale(s, s); draw(x, d);
-    card.appendChild(c); card.insertAdjacentHTML('beforeend', `<div class="meta"><b>${t.name}</b></div>`);
-    card.onclick = () => { applyTemplateTo(doc, k); selectOnly(null); refreshAll(); commit(); $('#dTpl').close(); toast('テンプレを適用（↶で戻せる）'); };
+    card.appendChild(c); card.insertAdjacentHTML('beforeend', `<div class="meta"><b>${t.name}</b>${t.size && (t.size.w !== doc.w || t.size.h !== doc.h) ? `<small>　${t.size.w}×${t.size.h} になります</small>` : ''}</div>`);
+    card.onclick = () => { if (t.size) { doc.w = t.size.w; doc.h = t.size.h; zoom = null; } applyTemplateTo(doc, k); selectOnly(null); refreshAll(); commit(); $('#dTpl').close(); toast('テンプレを適用（↶で戻せる）'); };
     g.appendChild(card);
   }
   $('#dTpl').showModal();
