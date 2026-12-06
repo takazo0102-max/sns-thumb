@@ -52,6 +52,7 @@ header .sp{flex:1}
 #stage{flex:1;position:relative;display:flex;overflow:auto;
   background:repeating-conic-gradient(#171a20 0 25%,#13151a 0 50%) 0 0/24px 24px}
 #cv{display:block;margin:auto;flex:none;box-shadow:0 10px 40px rgba(0,0,0,.6);touch-action:none;background:#fff}
+#cv.clear{background:repeating-conic-gradient(#cfcfcf 0 25%,#f4f4f4 0 50%) 0 0/24px 24px}
 #stage.drop::after{content:"ここに画像をドロップ";position:absolute;inset:12px;border:3px dashed var(--accent);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--accent);background:rgba(0,0,0,.45);pointer-events:none}
 #sizeTag{position:absolute;left:12px;bottom:10px;z-index:5;background:#121419cc;padding:2px 8px;border-radius:5px;color:var(--muted);font-size:12px;pointer-events:none}
 
@@ -120,6 +121,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .exRow{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
 #exInfo{color:var(--muted)}
 #exInfo.warn{color:var(--danger)}
+.setForm{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.setForm label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut,#9aa0aa)}
+.setForm textarea,.setForm input,.setForm select{width:100%;box-sizing:border-box}
+.setRow{display:flex;gap:10px;grid-column:span 2}.setRow>label{flex:1}
+.setChk{flex-wrap:wrap}#setParts label{flex-direction:row;align-items:center;flex:none;width:auto;white-space:nowrap;gap:4px;color:var(--fg,#e8e8e8)}
+.setPrev{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:10px 0;max-height:34vh;overflow:auto}
+.setPrev figure{margin:0;font-size:11px;color:var(--mut,#9aa0aa)}.setPrev canvas{width:100%;border-radius:4px;display:block;background:repeating-conic-gradient(#cfcfcf 0 25%,#f4f4f4 0 50%) 0 0/12px 12px}
 .warnSec{border:1px solid var(--danger);border-radius:8px;padding:8px;background:rgba(255,40,60,.08)}
 .warnSec h4{color:var(--danger)}
 kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
@@ -156,6 +164,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
   <button id="bNew">新規</button>
   <button id="bProjects">保存一覧</button>
   <button id="bTpl">テンプレ</button>
+  <button id="bSet" title="サムネ・OP・章カード・名前テロップ・終了画面をまとめて作る">横動画セット</button>
   <span class="sp"></span>
   <button id="bUndo" title="元に戻す (⌘Z)">↶</button>
   <button id="bRedo" title="やり直す (⇧⌘Z)">↷</button>
@@ -201,6 +210,29 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
 <div id="emojiPop"></div>
 <div id="toast"></div>
 
+<dialog id="dSet" style="max-width:760px">
+  <div class="dlgHd"><h3>横動画セット</h3><button data-close>閉じる</button></div>
+  <p class="hint">ひとつのデザインで、横動画に使う部品をまとめて作ります。動画の編集（カット・並べる）は CUTTO などで。</p>
+  <div class="setForm">
+    <label>タイトル<textarea id="setTitle" rows="2" placeholder="改行で2行にできる"></textarea></label>
+    <label>シリーズ名・チャンネル名<input id="setSub" type="text"></label>
+    <label>名前テロップに出す名前<input id="setName" type="text" placeholder="例：TAKA ／ 建設DX"></label>
+    <label>章（1行に1つ）<textarea id="setChapters" rows="5" placeholder="変換のしかた&#10;よくあるつまずき&#10;まとめ"></textarea></label>
+    <div class="setRow"><label>デザイン<select id="setTheme"></select></label><label>フォント<select id="setFont"></select></label></div>
+    <div class="setRow setChk" id="setParts"></div>
+  </div>
+  <div class="setPrev" id="setPrev"></div>
+  <div class="exRow" style="flex-wrap:wrap">
+    <button id="setMake">見本を作る</button>
+    <button id="setSave">保存一覧に入れる</button>
+    <button id="setDl" class="primary">全部書き出す</button>
+    <span id="setInfo" class="hint"></span>
+  </div>
+  <details><summary class="hint" style="cursor:pointer">説明欄に貼るチャプターのひな形</summary>
+    <textarea id="setStamps" rows="6" style="width:100%;margin-top:6px" readonly></textarea>
+    <div class="exRow"><button id="setCopyStamps">コピー</button><span class="hint">x:xx を CUTTO で見た時間に書き換えてね。0:00 から始まって3つ以上、それぞれ10秒以上が YouTube の条件。</span></div>
+  </details>
+</dialog>
 <dialog id="dTpl">
   <div class="dlgHd"><h3>テンプレートから始める</h3><button data-close>閉じる</button></div>
   <p class="hint">今のキャンバスサイズで中身を置き換えます（↶で戻せる）。</p>
@@ -575,7 +607,7 @@ function drawBg(c, d) {
     const g = c.createLinearGradient(W / 2 - Math.cos(a) * r, H / 2 - Math.sin(a) * r, W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r);
     g.addColorStop(0, b.c1); g.addColorStop(1, b.c2); c.fillStyle = g;
   } else c.fillStyle = b.color;
-  c.fillRect(0, 0, W, H);
+  if (b.type !== 'none') c.fillRect(0, 0, W, H);  // none = 透明（動画に重ねる素材用）
   if (b.type === 'image') {
     const img = getImg(b.assetId);
     if (img) {
@@ -735,6 +767,7 @@ function render() {
   requestAnimationFrame(() => {
     rafPending = false;
     if (cv.width !== doc.w || cv.height !== doc.h) { cv.width = doc.w; cv.height = doc.h; fitView(); }
+    cv.classList.toggle('clear', doc.bg.type === 'none');
     draw(ctx, doc); drawUI();
   });
 }
@@ -888,10 +921,12 @@ function usedAssets(d) {
   const ids = new Set([d.bg.assetId, ...d.objects.map(o => o.assetId)].filter(Boolean));
   const out = {}; ids.forEach(i => { if (assets[i]) out[i] = assets[i]; }); return out;
 }
-function thumbURL() {
-  const c = document.createElement('canvas'), s = 360 / doc.w;
-  c.width = 360; c.height = Math.round(doc.h * s);
-  const x = c.getContext('2d'); x.scale(s, s); draw(x, doc);
+function thumbURL(d = doc) {
+  const c = document.createElement('canvas'), s = 360 / d.w;
+  c.width = 360; c.height = Math.round(d.h * s);
+  const x = c.getContext('2d'); x.scale(s, s);
+  if (d.bg.type === 'none') { x.fillStyle = '#9aa0aa'; x.fillRect(0, 0, d.w, d.h); }
+  draw(x, d);
   return c.toDataURL('image/jpeg', .7);
 }
 let saveT;
@@ -1616,7 +1651,8 @@ function buildBgProps() {
   hint(s, '今のデザインはそのまま残して、別サイズ用のプロジェクトを新しく作ります');
 
   s = sec('背景');
-  fSeg(s, b, 'type', '種類', [['color', '単色'], ['gradient', 'グラデ'], ['image', '写真']]);
+  fSeg(s, b, 'type', '種類', [['color', '単色'], ['gradient', 'グラデ'], ['image', '写真'], ['none', '透明']]);
+  if (b.type === 'none') hint(s, '背景なしで PNG に書き出します。動画編集ソフト（CUTTO など）で動画の上に重ねる名前の帯やテロップ用。市松模様は透明の印で、書き出しには入りません。');
   if (b.type === 'color') { fColor(s, b, 'color', '色'); swatches(s, b, 'color'); }
   if (b.type === 'gradient') { fColor(s, b, 'c1', '色1'); fColor(s, b, 'c2', '色2'); fRange(s, b, 'angle', '角度', 0, 360); }
   if (b.type === 'image') {
@@ -1733,8 +1769,9 @@ const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
 async function makeExport(d = doc) {
   await document.fonts.ready;
   const c = exportCanvas(d), fit = $('#exFit').checked, LIM = 2 * 1024 * 1024;
-  let type = exFmt === 'png' ? 'image/png' : 'image/jpeg', q = .92, blob = await toBlob(c, type, q), note = '';
-  if (fit && blob.size > LIM) {
+  let type = exFmt === 'png' || d.bg.type === 'none' ? 'image/png' : 'image/jpeg', q = .92, blob = await toBlob(c, type, q), note = '';
+  if (exFmt !== 'png' && d.bg.type === 'none') note = '背景が透明なので PNG にしました。';
+  if (fit && blob.size > LIM && d.bg.type !== 'none') {
     if (type === 'image/png') { type = 'image/jpeg'; note = 'PNG だと 2MB を超えるので JPG にしました。'; blob = await toBlob(c, type, q); }
     while (blob.size > LIM && q > .4) { q -= .07; blob = await toBlob(c, type, q); }
   }
@@ -1793,6 +1830,7 @@ async function updateExInfo() {
     info.textContent = m ? `${doc.w & ~1}×${doc.h & ~1} ・ ${doc.dur || 5}秒 ・ 30fps ・ ${m.startsWith('video/mp4') ? 'MP4' : 'WebM'}` : 'このブラウザでは動画を書き出せません';
     if (!m) info.className = 'warn';
     else if (!hasAnim(doc)) info.textContent += '　※まだ動きがないので止まった動画になります';
+    if (m && doc.bg.type === 'none') info.textContent += '　※動画は透明にできないので、背景は黒になります';
     return;
   }
   const r = await makeExport();
@@ -1849,6 +1887,167 @@ $('#exCopy').onclick = async () => {
     const blob = await toBlob(exportCanvas(), 'image/png');
     await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]); toast('コピーしました（PNG）');
   } catch (e) { toast('このブラウザではコピーできませんでした'); }
+};
+
+/* ---------- 横動画セット ---------- */
+const SET_THEMES = {
+  dark: {name: 'ダーク×ネオン', bg: {...BG_DEF, color: '#0e1524', pattern: 'grid', patColor: '#19e3ff', patA: .06, vignette: .35},
+    ink: '#ffffff', accent: '#19e3ff', sub: '#9fb0c8', chipText: '#0e1524', font: 'LINE Seed JP', weight: 900, title: {}},
+  jww: {name: '生成り×紺', bg: {...BG_DEF, color: '#f1eee8', pattern: 'dots', patColor: '#1f2533', patA: .1},
+    ink: '#1f2533', accent: '#c75b1e', sub: '#5b6170', chipText: '#ffffff', chip: '#1f2533', font: 'Noto Sans JP', weight: 900, title: {}},
+  impact: {name: '赤×黒インパクト', bg: {...BG_DEF, type: 'gradient', c1: '#5a0000', c2: '#0a0000', angle: 90, pattern: 'burst', patColor: '#ff3b3b', patA: .18, vignette: .6},
+    ink: '#fff200', accent: '#ffe600', sub: '#ffd6d6', chipText: '#ffffff', chip: '#e60033', font: 'Dela Gothic One', weight: 400,
+    title: {grad: true, fill2: '#ff9900', strokeW: 14, stroke: '#000000', stroke2W: 8, stroke2: '#ffffff'}},
+};
+const SET_PARTS = [['thumb', 'サムネ'], ['op', 'OP（動画）'], ['chap', '章カード'], ['name', '名前テロップ（透明）'], ['end', '終了画面']];
+function setForm() {
+  return {title: $('#setTitle').value.trim() || 'タイトルを入れる', sub: $('#setSub').value.trim(), name: $('#setName').value.trim(),
+    chapters: $('#setChapters').value.split('\n').map(l => l.trim()).filter(Boolean), theme: $('#setTheme').value, font: $('#setFont').value,
+    parts: [...$('#setParts').querySelectorAll('input:checked')].map(i => i.value)};
+}
+/* 文字の幅を測って、はみ出すなら小さくする／左端をそろえる */
+function fitW(o, maxW) { textLayout(o, ctx); if (o.w > maxW) { o.size *= maxW / o.w; textLayout(o, ctx); } return o; }
+function leftAt(o, left) { textLayout(o, ctx); o.x = left + o.w / 2; return o; }
+function setDocs(f) {
+  const th = SET_THEMES[f.theme] || SET_THEMES.dark, font = f.font || th.font, wt = font === th.font ? th.weight : 900;
+  const bold = font === 'Dela Gothic One' ? 400 : 700;
+  const T = (text, size, more = {}) => mk('text', {text, size, font, weight: wt, fill: th.ink, strokeW: 0, stroke2W: 0, shadowOn: false, lineHeight: 1.12, ...more});
+  const chip = (text, size) => T(text, size, {fill: th.chipText, band: true, bandColor: th.chip || th.accent, bandPad: size * .45, bandR: size * .8, weight: bold});
+  const titleStyle = u => {
+    const t = {...th.title};
+    for (const k of ['strokeW', 'stroke2W']) if (t[k]) t[k] *= u;
+    if (th.title.strokeW) Object.assign(t, {shadowOn: true, shadowA: .45, shadowBlur: 14 * u, shadowX: 0, shadowY: 6 * u});
+    return t;
+  };
+  const base = (w, h, extra = {}) => ({w, h, bg: clone(th.bg), objects: [], ...extra});
+  const out = [];
+  if (f.parts.includes('thumb')) {  // 1280×720：左寄せ
+    const d = base(1280, 720), L = 84;
+    const tt = fitW(T(f.title, 150, {...titleStyle(1), align: 'left'}), 1280 - L * 2);
+    leftAt(tt, L); tt.y = 400;
+    const bar = mk('rect', {w: 180, h: 14, fill: th.accent, radius: 7, x: L + 90, y: tt.y + tt.h / 2 + 30});
+    d.objects.push(bar, tt);
+    if (f.sub) { const c = leftAt(fitW(chip(f.sub, 40), 900), L); c.y = tt.y - tt.h / 2 - 60; d.objects.push(c); }
+    out.push({kind: 'thumb', label: 'サムネ', file: 'サムネ', doc: d});
+  }
+  if (f.parts.includes('op')) {  // 1920×1080・4秒：真ん中、順に出る
+    const d = base(1920, 1080, {dur: 4, endFade: false});
+    const tt = fitW(T(f.title, 170, {...titleStyle(1.5), animIn: 'pop', animDelay: .35, animDur: .7}), 1600);
+    tt.x = 960; tt.y = 540;
+    const bar = mk('rect', {w: 260, h: 16, fill: th.accent, radius: 8, x: 960, y: 540 + tt.h / 2 + 50, animIn: 'left', animDelay: .15, animDur: .6});
+    d.objects.push(bar, tt);
+    if (f.sub) { const c = fitW(chip(f.sub, 54), 1400); c.x = 960; c.y = 540 - tt.h / 2 - 80; c.animIn = 'fade'; c.animDelay = .9; c.animDur = .6; d.objects.push(c); }
+    out.push({kind: 'op', label: 'OP（4秒の動画）', file: 'OP', doc: d, video: true});
+  }
+  if (f.parts.includes('chap')) {
+    f.chapters.forEach((name, i) => {
+      const d = base(1920, 1080, {dur: 3}), L = 150, no = String(i + 1).padStart(2, '0');
+      const k = T('CHAPTER ' + no, 54, {fill: th.accent, spacing: 12, weight: bold, animIn: 'fade', animDur: .5});
+      const nm = fitW(T(name, 150, {...titleStyle(1.5), align: 'left', animIn: 'up', animDelay: .2, animDur: .6}), 1920 - L * 2);
+      leftAt(nm, L); nm.y = 560; leftAt(k, L); k.y = nm.y - nm.h / 2 - 50;
+      const bar = mk('rect', {w: 1920 - L * 2, h: 6, fill: th.accent, fillA: .6, radius: 3, x: 960, y: nm.y + nm.h / 2 + 40, animIn: 'left', animDelay: .1, animDur: .7});
+      d.objects.push(bar, k, nm);
+      out.push({kind: 'chap', label: `章${i + 1}：${name}`, file: '章' + no, doc: d});
+    });
+  }
+  if (f.parts.includes('name') && (f.name || f.sub)) {  // 透明の背景に、左下の名前帯
+    const d = base(1920, 1080), L = 110, y = 900;
+    d.bg = {...clone(BG_DEF), type: 'none'};
+    const nm = leftAt(T(f.name || f.sub, 64, {fill: '#ffffff', band: true, bandColor: '#111111', bandA: .82, bandPad: 26, bandR: 10, weight: bold}), L + 22);
+    nm.y = y;
+    const mark = mk('rect', {w: 14, h: nm.h - 8, fill: th.accent, radius: 3, x: L + 7, y});
+    d.objects.push(nm, mark);
+    if (f.name && f.sub) { const s2 = leftAt(T(f.sub, 38, {fill: '#ffffff', shadowOn: true, shadowA: .7, shadowBlur: 8, shadowX: 0, shadowY: 2, weight: 700}), L + 22); s2.y = y - nm.h / 2 - 30; d.objects.push(s2); }
+    out.push({kind: 'name', label: '名前テロップ（透明）', file: '名前テロップ', doc: d});
+  }
+  if (f.parts.includes('end')) {  // 終了画面：次の動画2つ＋登録ボタンの置き場（YouTube の要素がこの上に乗る）
+    const d = base(1920, 1080);
+    const tt = fitW(T('見てくれてありがとう！', 84, {...titleStyle(1.5)}), 1500); tt.x = 960; tt.y = 150;
+    d.objects.push(tt);
+    for (const x of [500, 1420]) d.objects.push(mk('rect', {w: 760, h: 428, x, y: 545, fill: '#ffffff', fillA: .06, stroke: th.accent, strokeW: 4, radius: 18}));
+    d.objects.push(mk('ellipse', {w: 210, h: 210, x: 960, y: 905, fill: '#ffffff', fillA: .06, stroke: th.accent, strokeW: 4}));
+    if (f.sub) { const c = fitW(T(f.sub, 40, {fill: th.sub, weight: 700}), 600); c.x = 960 + 105 + 40 + c.w / 2; c.y = 905; d.objects.push(c); }
+    out.push({kind: 'end', label: '終了画面（枠は YouTube の要素の置き場）', file: '終了画面', doc: d});
+  }
+  return out;
+}
+let setItems = [];
+async function makeSet() {
+  const f = setForm();
+  localStorage.setItem('st.setForm', JSON.stringify({...f, title: $('#setTitle').value, chapters: $('#setChapters').value}));
+  const fonts = new Set([f.font || (SET_THEMES[f.theme] || SET_THEMES.dark).font]);
+  const sample = [f.title, f.sub, f.name, ...f.chapters, 'CHAPTER 0123456789見てくれてありがとう！'].join('');
+  await Promise.all([...fonts].map(fn => Promise.all([400, 700, 900].map(w => document.fonts.load(`${w} 60px "${fn}"`, sample))).catch(() => {})));
+  setItems = setDocs(f);
+  const box = $('#setPrev'); box.innerHTML = '';
+  for (const it of setItems) {
+    const fig = document.createElement('figure'), c = document.createElement('canvas'), s = 320 / it.doc.w;
+    c.width = 320; c.height = Math.round(it.doc.h * s);
+    const g = c.getContext('2d'); g.scale(s, s); draw(g, it.doc);
+    fig.append(c, it.label); box.appendChild(fig);
+  }
+  $('#setStamps').value = ['0:00 オープニング', ...f.chapters.map(n => 'x:xx ' + n)].join('\n');
+  let info = setItems.length ? `${setItems.length} 個できたよ` : '作るものを選んでね';
+  if (f.parts.includes('chap') && !f.chapters.length) info += '（章カードは章を入れると作れる）';
+  if (f.parts.includes('name') && !f.name && !f.sub) info += '（名前テロップは名前を入れると作れる）';
+  $('#setInfo').textContent = info;
+  return setItems;
+}
+$('#bSet').onclick = () => {
+  const ts = $('#setTheme'), fs = $('#setFont');
+  if (!ts.options.length) {
+    Object.entries(SET_THEMES).forEach(([k, t]) => ts.add(new Option(t.name, k)));
+    fs.add(new Option('デザインにおまかせ', ''));
+    [...FONTS, ...myFonts.map(([f, n]) => [f, '★ ' + n])].forEach(([f, n]) => fs.add(new Option(n, f)));
+    $('#setParts').innerHTML = SET_PARTS.map(([k, n]) => `<label class="chk"><input type="checkbox" value="${k}" checked> ${n}</label>`).join('');
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem('st.setForm') || '{}'); } catch (e) {}
+    $('#setTitle').value = saved.title ?? (projectName.startsWith('無題') ? '' : projectName);
+    $('#setSub').value = saved.sub ?? ''; $('#setName').value = saved.name ?? ''; $('#setChapters').value = saved.chapters ?? '';
+    if (saved.theme) ts.value = saved.theme;
+    if (saved.font != null) fs.value = saved.font;
+    if (saved.parts) [...$('#setParts').querySelectorAll('input')].forEach(i => i.checked = saved.parts.includes(i.value));
+  }
+  $('#dSet').showModal(); makeSet();
+};
+$('#setMake').onclick = makeSet;
+['#setTheme', '#setFont'].forEach(k => $(k).onchange = makeSet);
+$('#setParts').onchange = makeSet;
+$('#setCopyStamps').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#setStamps').value); toast('コピーしたよ'); }
+  catch (e) { $('#setStamps').select(); toast('選んだので ⌘C でコピーしてね'); }
+};
+$('#setSave').onclick = async () => {
+  const items = await makeSet(); if (!items.length) return;
+  const head = setForm().title.replace(/\n/g, ' ').slice(0, 24);
+  const recs = items.map((it, i) => ({id: uid(), name: `${head}｜${it.file}`, updated: Date.now() - i, doc: it.doc, assets: {}, thumb: thumbURL(it.doc)}));
+  await idb('readwrite', st => recs.forEach(r => st.put(r)));
+  flushCommit(); await saveNow();
+  await openProject(recs[0].id);
+  $('#dSet').close(); toast(`${recs.length} 個を保存一覧に入れて、「${items[0].file}」を開いたよ`);
+};
+$('#setDl').onclick = async () => {
+  const btn = $('#setDl'); if (btn.disabled) return;
+  const items = await makeSet(); if (!items.length) return;
+  btn.disabled = true;
+  const head = ($('#setTitle').value.trim().split('\n')[0] || 'video').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+  try {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], name = `${head}_${String(i + 1).padStart(2, '0')}_${it.file}`;
+      $('#setInfo').textContent = `${i + 1}/${items.length}：${it.file} を書き出し中…`;
+      if (it.video && videoMime()) {
+        const r = await recordVideo(it.doc, p => { $('#setInfo').textContent = `${i + 1}/${items.length}：${it.file} を録画中… ${Math.round(p * 100)}%`; });
+        downloadBlob(r.blob, name + r.ext);
+      } else {
+        await document.fonts.ready;
+        let blob = await toBlob(exportCanvas(it.doc), 'image/png'), ext = '.png';
+        if (it.kind === 'thumb' && blob.size > 2 * 1024 * 1024) { blob = await toBlob(exportCanvas(it.doc), 'image/jpeg', .9); ext = '.jpg'; }
+        downloadBlob(blob, name + ext);
+      }
+      await new Promise(r => setTimeout(r, 450));  // 連続ダウンロードを止められにくくする
+    }
+    $('#setInfo').textContent = `${items.length} 個書き出したよ（OP は動画、ほかは PNG）`;
+  } catch (e) { console.error(e); $('#setInfo').textContent = '書き出しに失敗しました：' + (e.message || e); }
+  btn.disabled = false;
 };
 
 /* スタンプ */
