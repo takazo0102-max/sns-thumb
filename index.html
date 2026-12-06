@@ -126,6 +126,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .setForm label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut,#9aa0aa)}
 .setForm textarea,.setForm input,.setForm select{width:100%;box-sizing:border-box}
 .setRow{display:flex;gap:10px;grid-column:span 2}.setRow>label{flex:1}
+#setInfo.done{color:#3ddc84;font-weight:700}
+.setImg{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut,#9aa0aa)}.setImgRow{display:flex;gap:8px;align-items:center}
 .setChk{flex-wrap:wrap}#setParts label{flex-direction:row;align-items:center;flex:none;width:auto;white-space:nowrap;gap:4px;color:var(--fg,#e8e8e8)}
 .setPrev{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:10px 0;max-height:34vh;overflow:auto}
 .setPrev figure{margin:0;font-size:11px;color:var(--mut,#9aa0aa)}.setPrev canvas{width:100%;border-radius:4px;display:block;background:repeating-conic-gradient(#cfcfcf 0 25%,#f4f4f4 0 50%) 0 0/12px 12px}
@@ -185,6 +187,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
     <hr>
     <button data-add="rect"><span class="ic">■</span>四角</button>
     <button data-add="ellipse"><span class="ic">●</span>丸</button>
+    <button data-add="ring" title="線だけの囲み（強調したい所を丸で囲む）"><span class="ic">◯</span>囲み</button>
     <button data-add="arrow"><span class="ic">➜</span>矢印</button>
     <hr>
     <p class="hint" style="font-size:10.5px">画像は<b>ドロップ</b>か<b>⌘V</b>でも入る</p>
@@ -219,7 +222,8 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
     <label>タイトル<textarea id="setTitle" rows="2" placeholder="改行で2行にできる"></textarea></label>
     <label>シリーズ名・チャンネル名<input id="setSub" type="text"></label>
     <label>名前テロップに出す名前<input id="setName" type="text" placeholder="例：TAKA ／ 建設DX"></label>
-    <label>章（1行に1つ）<textarea id="setChapters" rows="5" placeholder="変換のしかた&#10;よくあるつまずき&#10;まとめ"></textarea></label>
+    <label>章（1行に1つ。CUTTO の「チャプターをコピー」もそのまま貼れる）<textarea id="setChapters" rows="5" placeholder="0:00 はじめに&#10;1:25 変換のしかた&#10;4:10 よくあるつまずき&#10;（時間なしでもOK）"></textarea></label>
+    <div class="setImg"><span>サムネに入れる画像（右側の枠に入る）</span><span class="setImgRow"><button type="button" id="setImgBtn">画像を選ぶ</button><span id="setImgName" class="hint">なし</span><button type="button" id="setImgClear" hidden>外す</button></span><input type="file" id="setImgFile" accept="image/*" hidden></div>
     <div class="setRow"><label>デザイン<select id="setTheme"></select></label><label>フォント<select id="setFont"></select></label></div>
     <div class="setRow setChk" id="setParts"></div>
   </div>
@@ -232,7 +236,7 @@ kbd{background:#0f1116;border:1px solid var(--line);border-radius:4px;padding:0 
   </div>
   <details><summary class="hint" style="cursor:pointer">説明欄に貼るチャプターのひな形</summary>
     <textarea id="setStamps" rows="6" style="width:100%;margin-top:6px" readonly></textarea>
-    <div class="exRow"><button id="setCopyStamps">コピー</button><span class="hint">x:xx を CUTTO で見た時間に書き換えてね。0:00 から始まって3つ以上、それぞれ10秒以上が YouTube の条件。</span></div>
+    <div class="exRow"><button id="setCopyStamps">コピー</button><span class="hint"><span id="setStampsNote"></span>0:00 から始まって3つ以上、それぞれ10秒以上が YouTube の条件。</span></div>
   </details>
 </dialog>
 <dialog id="dPal">
@@ -468,6 +472,7 @@ function drawText(c, o, chars = null) {
         g.addColorStop(0, o.fill); g.addColorStop(1, o.fill2); c.fillStyle = g;
       } else c.fillStyle = o.fill;
     } else { c.strokeStyle = ly.s; c.lineWidth = ly.w; }
+    const baseFill = ly.f ? c.fillStyle : null;
     let left = chars;
     L.lines.forEach((line, k) => {
       const y = -L.th / 2 + L.lh * (k + .5);
@@ -477,7 +482,7 @@ function drawText(c, o, chars = null) {
         if (cs.length > left) { c.textAlign = 'left'; x = o.align === 'left' ? -L.tw / 2 : o.align === 'right' ? L.tw / 2 - L.widths[k] : -L.widths[k] / 2; line = cs.slice(0, left).join(''); }
         left -= cs.length + 1;
       }
-      ly.f ? c.fillText(line, x, y) : c.strokeText(line, x, y);
+      if (ly.f) { c.fillStyle = (o.lineFills && o.lineFills[k]) || baseFill; c.fillText(line, x, y); } else c.strokeText(line, x, y);
       c.textAlign = o.align;
     });
     c.restore();
@@ -733,7 +738,8 @@ function computeRead(d) {
     if (o.type !== 'text' || o.hidden || !String(o.text).trim()) return;
     // 文字のない飾り（“ や絵文字だけ）は見ない。○○〜○○ のような伏せ字は見る
     if (!/[\p{L}\p{N}]/u.test(o.text) && ([...o.text.trim()].length <= 2 || /\p{Extended_Pictographic}/u.test(o.text))) return;
-    const fills = o.grad ? [lumHex(o.fill), lumHex(o.fill2)] : [lumHex(o.fill)], min = o.size * .025;
+    const nL = String(o.text).split('\n').length, lf = (o.lineFills || []).slice(0, nL).filter(Boolean);
+    const fills = [...(lf.length < nL ? (o.grad ? [o.fill, o.fill2] : [o.fill]) : []), ...lf].map(lumHex), min = o.size * .025;
     // 文字のすぐ外側の色：太さが足りるフチ → 帯 → 後ろの絵
     let edge = null, against = 'bg';
     if (o.strokeW >= min) { edge = lumHex(o.stroke); against = 'stroke'; }
@@ -1214,7 +1220,7 @@ const TEMPLATES = {
       mk('text', {text:'大きな見出し', size:170*u, strokeW:0, shadowOn:true, shadowA:.8, shadowBlur:30*u, shadowX:0, shadowY:6*u, x:w/2, y:h*.6, font:'Dela Gothic One', weight:400}),
     ]}; }},
 };
-function applyTemplateTo(d, key) { const t = TEMPLATES[key].make(d.w, d.h); d.bg = t.bg; d.objects = t.objects; }
+function applyTemplateTo(d, key) { const t = TEMPLATES[key].make(d.w, d.h); d.bg = t.bg; d.objects = t.objects; delete d.palette; }
 
 /* ---------- サイズ変更 ---------- */
 /* 中身ごと別サイズにしたコピーを返す（元の doc は変えない）。
@@ -1248,15 +1254,41 @@ async function copyToSize(p) {
 
 /* ---------- 追加 ---------- */
 function addObj(o) { doc.objects.push(o); selectOnly(o.id); refreshAll(); commit(); }
+/* 今のデザインの色：配色セットを使ったらその色、なければ置いてある部品から読む */
+function designColors(d = doc) {
+  const bg = d.bg.type === 'gradient' ? d.bg.c1 : d.bg.type === 'color' ? d.bg.color : null;
+  if (d.palette) return {...d.palette, bg: bg || d.palette.bg};
+  const texts = d.objects.filter(o => o.type === 'text' && !o.hidden && /[\p{L}\p{N}]/u.test(o.text));
+  const big = texts.reduce((a, o) => !a || o.size > a.size ? o : a, null);
+  const n = new Map(), add = c => { if (c) { c = c.toLowerCase(); n.set(c, (n.get(c) || 0) + 1); } };
+  for (const o of d.objects) {
+    if (o.hidden || o.type === 'image') continue;
+    if (o.type === 'text') { if (o.band) add(o.bandColor); }
+    else if (LINE_SHAPES.has(o.type)) add(o.stroke);
+    else if (!(o.fillA < .5) && o.w * o.h < d.w * d.h * .2) add(o.fill);  // 画面を分ける大きい面は差し色にしない
+  }
+  const accent = [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!big && !accent) return null;
+  const sm = texts.find(o => o !== big && !o.band);
+  return {main: big?.fill || '#ffffff', edge: big && big.strokeW > 0 ? big.stroke : null, sub: sm?.fill || null, accent: accent || big.fill, bg};
+}
+/* 候補の中で、明るさ L に対して読める（3:1 以上）いちばん前の色。なければ差がいちばん大きい色 */
+const pickReadable = (L, list) => { list = list.filter(Boolean); return list.find(c => contrastL(lumHex(c), L) >= READ_MIN) || bestFor(L, list); };
 function addTool(kind) {
   const W = doc.w, H = doc.h, u = Math.min(W / 1280, H / 720);
-  const c = {x: W / 2, y: H / 2};
-  if (kind === 'title') addObj(mk('text', {...c, text:'見出しテキスト', size:140*u, fill:'#fff200', strokeW:14*u}));
-  else if (kind === 'text') addObj(mk('text', {...c, text:'テキスト', size:64*u, weight:700, strokeW:0, shadowOn:false}));
-  else if (kind === 'band') addObj(mk('text', {...c, text:'帯テキスト', size:70*u, strokeW:0, shadowOn:false, band:true, bandPad:16*u}));
-  else if (kind === 'rect') addObj(mk('rect', {...c, w:420*u, h:240*u}));
-  else if (kind === 'ellipse') addObj(mk('ellipse', {...c, w:260*u, h:260*u, fill:'#ff2d55'}));
-  else if (kind === 'arrow') addObj(mk('arrow', {...c, w:260*u, h:160*u, fill:'#ff2d55', strokeW:6*u, stroke:'#ffffff', shadowOn:true}));
+  const c = {x: W / 2, y: H / 2}, C = designColors(), bgL = lumHex(C?.bg || '#1b1f2a');
+  // 背景にまぎれる差し色は、文字の色に替える
+  const acc = C ? (contrastL(lumHex(C.accent), bgL) < 1.6 ? C.main : C.accent) : null;
+  if (kind === 'title') addObj(mk('text', {...c, text:'見出しテキスト', size:140*u, fill:C ? C.main : '#fff200', strokeW:14*u,
+    ...(C ? {stroke: C.edge || bestFor(lumHex(C.main), ['#000000', '#ffffff'])} : {})}));
+  else if (kind === 'text') addObj(mk('text', {...c, text:'テキスト', size:64*u, weight:700, strokeW:0, shadowOn:false,
+    ...(C ? {fill: pickReadable(bgL, [C.sub, C.main, '#ffffff', '#111111'])} : {})}));
+  else if (kind === 'band') addObj(mk('text', {...c, text:'帯テキスト', size:70*u, strokeW:0, shadowOn:false, band:true, bandPad:16*u,
+    ...(C ? {bandColor: acc, fill: pickReadable(lumHex(acc), [C.bg, C.main, C.sub, '#ffffff', '#111111'])} : {})}));
+  else if (kind === 'rect') addObj(mk('rect', {...c, w:420*u, h:240*u, ...(C ? {fill: acc} : {})}));
+  else if (kind === 'ellipse') addObj(mk('ellipse', {...c, w:260*u, h:260*u, fill:acc || '#ff2d55'}));
+  else if (kind === 'ring') addObj(mk('ring', {...c, w:340*u, h:220*u, stroke:acc || '#ff1f3d', strokeW:14*u, shadowOn:true, shadowA:.35, shadowBlur:8*u, shadowX:0, shadowY:3*u}));
+  else if (kind === 'arrow') addObj(mk('arrow', {...c, w:260*u, h:160*u, fill:acc || '#ff2d55', strokeW:6*u, stroke:'#ffffff', shadowOn:true}));
   else if (kind === 'image') $('#fileImg').click();
 }
 async function fileToAsset(file) {
@@ -1557,6 +1589,11 @@ function startLayerDrag(e, row, o) {
   grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
 }
 
+/* 手元の設定（デザインには入らない） */
+const prefs = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem('st.prefs') || '{}'); } catch (e) {} return {posMode: 'center', margin: 40, keepRatio: true, ...p}; })();
+const prefsBox = new Proxy(prefs, {set(t, k, v) { t[k] = v; localStorage.setItem('st.prefs', JSON.stringify(t)); return true; }});
+/* 見えている範囲（回転前・中心からの距離）：文字は字の形、ほかは枠 */
+function boxOf(o) { const k = o.type === 'text' ? textInk(o) : null; return k || {l: -o.w / 2, r: o.w / 2, t: -o.h / 2, b: o.h / 2}; }
 /* フォーム部品 */
 let P;
 function sec(title) { const d = document.createElement('div'); d.className = 'sec'; d.innerHTML = `<h4>${title}</h4>`; P.appendChild(d); return d; }
@@ -1676,12 +1713,19 @@ function commonSec(o) {
     }]]);
   }
   const s = sec('配置');
-  fRange(s, o, 'x', 'X', 0, doc.w); fRange(s, o, 'y', 'Y', 0, doc.h);
+  fSeg(s, prefsBox, 'posMode', '位置の基準', [['center', '中心'], ['left', '左上']]);
+  if (prefs.posMode === 'left') {  // 左上の数字で置く（文字は字の形の左上、回転する前）
+    const r1 = v => Math.round(v * 10) / 10;
+    const lt = {get L() { return r1(o.x + boxOf(o).l); }, set L(v) { o.x = v - boxOf(o).l; },
+      get T() { return r1(o.y + boxOf(o).t); }, set T(v) { o.y = v - boxOf(o).t; }};
+    fRange(s, lt, 'L', '左', -o.w, doc.w); fRange(s, lt, 'T', '上', -o.h, doc.h);
+  } else { fRange(s, o, 'x', 'X（中心）', 0, doc.w); fRange(s, o, 'y', 'Y（中心）', 0, doc.h); }
   fRange(s, o, 'rot', '回転', -180, 180, .5); fRange(s, o, 'opacity', '不透明度', 0, 1, .01);
-  const al = fn => () => { fn(); changed(true); };
-  fBtns(s, [['左端', al(() => o.x = o.w / 2)], ['左右中央', al(() => o.x = doc.w / 2)], ['右端', al(() => o.x = doc.w - o.w / 2)]]);
-  fBtns(s, [['上端', al(() => o.y = o.h / 2)], ['上下中央', al(() => o.y = doc.h / 2)], ['下端', al(() => o.y = doc.h - o.h / 2)]]);
-  hint(s, '文字どうしやカードの中で揃えたいときは、Shift / ⌘ を押しながらクリック、または何もない所からなぞっていくつか選ぶと「揃える」が出ます。');
+  fRange(s, prefsBox, 'margin', '端からの余白', 0, 300);
+  const al = fn => () => { const b = boxOf(o), m = prefs.margin; fn(b, m); changed(true); };
+  fBtns(s, [['左端', al((b, m) => o.x = m - b.l)], ['左右中央', al(b => o.x = doc.w / 2 - (b.l + b.r) / 2)], ['右端', al((b, m) => o.x = doc.w - m - b.r)]]);
+  fBtns(s, [['上端', al((b, m) => o.y = m - b.t)], ['上下中央', al(b => o.y = doc.h / 2 - (b.t + b.b) / 2)], ['下端', al((b, m) => o.y = doc.h - m - b.b)]]);
+  hint(s, '左端・右端などは「端からの余白」だけ内側に置きます。文字は字の形の端でそろえます。文字どうしやカードの中で揃えたいときは、Shift / ⌘ を押しながらクリック、または何もない所からなぞっていくつか選ぶと「揃える」が出ます。');
 }
 function animSec(o) {
   o.animIn ??= 'none'; o.animDelay ??= 0; o.animDur ??= .6; o.animLoop ??= 'none';
@@ -1769,6 +1813,7 @@ function buildProps() {
     let s = sec('テキスト');
     const ta = document.createElement('textarea'); ta.value = o.text; ta.placeholder = '改行もOK';
     ta.oninput = () => { o.text = ta.value; changed(); };
+    ta.onchange = () => changed(true);  // 行数が変わったら行ごとの色を出し直す
     s.appendChild(ta);
     styleGrid(s, o);
     fSelect(s, o, 'font', 'フォント', [...FONTS, ...myFonts.map(([f, n]) => [f, '★ ' + n]),
@@ -1785,6 +1830,19 @@ function buildProps() {
     s = sec('文字の色');
     fColor(s, o, 'fill', '色'); swatches(s, o, 'fill'); fCheck(s, o, 'grad', 'グラデーションにする');
     if (o.grad) fColor(s, o, 'fill2', '下の色');
+    const lines = String(o.text).split('\n');
+    if (lines.length > 1) {  // 行ごとの色（空なら上の色）
+      o.lineFills ??= [];
+      hint(s, '行ごとに色を変えられます。チェックを外すと上の色に戻ります。');
+      lines.forEach((ln, i) => {
+        const r = row(s, `${i + 1}行目`), tx = Object.assign(document.createElement('span'), {className: 'hint', textContent: [...ln].slice(0, 8).join('')});
+        const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!o.lineFills[i]; on.title = 'この行だけ色を変える';
+        const inp = document.createElement('input'); inp.type = 'color'; inp.value = o.lineFills[i] || (o.fill.length === 7 ? o.fill : '#ff8a00');
+        inp.oninput = () => { o.lineFills[i] = inp.value; on.checked = true; changed(); };
+        on.onchange = () => { o.lineFills[i] = on.checked ? inp.value : ''; changed(); };
+        r.append(on, inp, tx);
+      });
+    } else hint(s, '改行すると、行ごとに色を変えられます。');
     s = sec('フチ（2重まで）');
     fColor(s, o, 'stroke', '内フチ色'); swatches(s, o, 'stroke'); fRange(s, o, 'strokeW', '内フチ太さ', 0, 60);
     fColor(s, o, 'stroke2', '外フチ色'); fRange(s, o, 'stroke2W', '外フチ太さ', 0, 60);
@@ -1793,6 +1851,12 @@ function buildProps() {
     shadowSec(o);
   } else if (o.type === 'image') {
     let s = sec('画像');
+    const sz = {get w() { return Math.round(o.w); }, set w(v) { v = Math.max(4, v); if (prefs.keepRatio) o.h *= v / o.w; o.w = v; },
+      get h() { return Math.round(o.h); }, set h(v) { v = Math.max(4, v); if (prefs.keepRatio) o.w *= v / o.h; o.h = v; }};
+    const rw = fRange(s, sz, 'w', '幅', 4, doc.w * 2), rh = fRange(s, sz, 'h', '高さ', 4, doc.h * 2);
+    rw.addEventListener('input', () => rh.querySelectorAll('input').forEach(i => i.value = sz.h));
+    rh.addEventListener('input', () => rw.querySelectorAll('input').forEach(i => i.value = sz.w));
+    fCheck(s, prefsBox, 'keepRatio', '縦横の比率を保つ');
     fRange(s, o, 'zoom', 'ズーム', 1, 4, .01); fRange(s, o, 'panX', '左右位置', -1, 1, .01); fRange(s, o, 'panY', '上下位置', -1, 1, .01);
     hint(s, '角ドラッグで拡大縮小。Shift+角ドラッグで枠だけ変えてトリミング。');
     fSeg(s, o, 'mask', '形', [['rect', '四角'], ['circle', '丸']]);
@@ -1946,6 +2010,7 @@ function applyPalette(d, p) {
         o.fill = isMain ? p.main : p.sub;
         if (o.grad) { if (isMain && p.main2) o.fill2 = p.main2; else o.grad = false; }
       }
+      if (o.lineFills) o.lineFills = o.lineFills.map(c => c ? (o.fill === p.sub ? p.main : p.sub) : c);  // 目立たせた行は、もう片方の文字色
       if (o.strokeW > 0) o.stroke = p.edge;
       if (o.stroke2W > 0) o.stroke2 = p.edge2;
       continue;
@@ -1977,7 +2042,7 @@ async function openPalettes() {
     const im = new Image(); im.src = thumbURL(d); card.appendChild(im);
     const dots = [p.bg, p.main, p.sub, p.accent].map(c => `<i style="background:${c}"></i>`).join('');
     card.insertAdjacentHTML('beforeend', `<div class="meta"><b>${p.name}</b><span class="palDots">${dots}</span></div>`);
-    card.onclick = () => { applyPalette(doc, p); refreshAll(); commit(); $('#dPal').close(); toast(`「${p.name}」にしたよ（↶で戻せる）`); };
+    card.onclick = () => { applyPalette(doc, p); doc.palette = {name: p.name, main: p.main, edge: p.edge, sub: p.sub, accent: p.accent, bg: p.bg}; refreshAll(); commit(); $('#dPal').close(); toast(`「${p.name}」にしたよ（↶で戻せる）`); };
     g.appendChild(card);
   }
   $('#dPal').showModal();
@@ -2170,9 +2235,18 @@ const SET_THEMES = {
     title: {grad: true, fill2: '#ff9900', strokeW: 14, stroke: '#000000', stroke2W: 8, stroke2: '#ffffff'}},
 };
 const SET_PARTS = [['thumb', 'サムネ'], ['op', 'OP（動画）'], ['chap', '章カード'], ['name', '名前テロップ（透明）'], ['end', '終了画面']];
+/* 「0:00 タイトル」「1:02:03 - タイトル」「タイトルだけ」を読む */
+function parseChapters(text) {
+  const rows = text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^((?:\d{1,2}:)?\d{1,2}:\d{2})\s*[-–—:：|｜]?\s*(.*)$/);
+    return m ? {time: m[1], name: m[2].trim() || '（名前なし）'} : {time: null, name: l};
+  });
+  return {chapters: rows.map(r => r.name), times: rows.map(r => r.time)};
+}
+let setImg = null;  // サムネに入れる画像 {id, w, h}
 function setForm() {
   return {title: $('#setTitle').value.trim() || 'タイトルを入れる', sub: $('#setSub').value.trim(), name: $('#setName').value.trim(),
-    chapters: $('#setChapters').value.split('\n').map(l => l.trim()).filter(Boolean), theme: $('#setTheme').value, font: $('#setFont').value,
+    ...parseChapters($('#setChapters').value), img: setImg, theme: $('#setTheme').value, font: $('#setFont').value,
     parts: [...$('#setParts').querySelectorAll('input:checked')].map(i => i.value)};
 }
 /* 文字の幅を測って、はみ出すなら小さくする／左端をそろえる */
@@ -2191,9 +2265,11 @@ function setDocs(f) {
   };
   const base = (w, h, extra = {}) => ({w, h, bg: clone(th.bg), objects: [], ...extra});
   const out = [];
-  if (f.parts.includes('thumb')) {  // 1280×720：左寄せ
-    const d = base(1280, 720), L = 84;
-    const tt = fitW(T(f.title, 150, {...titleStyle(1), align: 'left'}), 1280 - L * 2);
+  if (f.parts.includes('thumb')) {  // 1280×720：左寄せ（画像があれば右側の枠に入れて、文字は左に収める）
+    const d = base(1280, 720), L = 84, IW = 470, IH = 560;
+    if (f.img && assets[f.img.id]) d.objects.push(mk('image', {assetId: f.img.id, w: IW, h: IH, x: 1280 - L - IW / 2 + 30, y: 360, rot: 2,
+      radius: 28, border: th.accent, borderW: 8, shadowOn: true, shadowA: .45, shadowBlur: 24, shadowX: 0, shadowY: 10}));
+    const tt = fitW(T(f.title, 150, {...titleStyle(1), align: 'left'}), f.img ? 1280 - L * 2 - IW - 10 : 1280 - L * 2);
     leftAt(tt, L); tt.y = 400;
     const bar = mk('rect', {w: 180, h: 14, fill: th.accent, radius: 7, x: L + 90, y: tt.y + tt.h / 2 + 30});
     d.objects.push(bar, tt);
@@ -2217,7 +2293,7 @@ function setDocs(f) {
       leftAt(nm, L); nm.y = 560; leftAt(k, L); k.y = nm.y - nm.h / 2 - 50;
       const bar = mk('rect', {w: 1920 - L * 2, h: 6, fill: th.accent, fillA: .6, radius: 3, x: 960, y: nm.y + nm.h / 2 + 40, animIn: 'left', animDelay: .1, animDur: .7});
       d.objects.push(bar, k, nm);
-      out.push({kind: 'chap', label: `章${i + 1}：${name}`, file: '章' + no, doc: d});
+      out.push({kind: 'chap', label: `章${i + 1}：${name}${f.times[i] ? `（${f.times[i]}）` : ''}`, file: '章' + no, doc: d});
     });
   }
   if (f.parts.includes('name') && (f.name || f.sub)) {  // 透明の背景に、左下の名前帯
@@ -2256,11 +2332,14 @@ async function makeSet() {
     const g = c.getContext('2d'); g.scale(s, s); draw(g, it.doc);
     fig.append(c, it.label); box.appendChild(fig);
   }
-  $('#setStamps').value = ['0:00 オープニング', ...f.chapters.map(n => 'x:xx ' + n)].join('\n');
+  const st = f.chapters.map((n, i) => (f.times[i] || 'x:xx') + ' ' + n);
+  if (!/^(0:)?0?0:00$/.test(f.times[0] || '')) st.unshift('0:00 オープニング');
+  $('#setStamps').value = st.join('\n');
+  $('#setStampsNote').textContent = f.times.length && f.times.every(Boolean) ? '貼った時間をそのまま使ったよ。' : 'x:xx を CUTTO で見た時間に書き換えてね。';
   let info = setItems.length ? `${setItems.length} 個できたよ` : '作るものを選んでね';
   if (f.parts.includes('chap') && !f.chapters.length) info += '（章カードは章を入れると作れる）';
   if (f.parts.includes('name') && !f.name && !f.sub) info += '（名前テロップは名前を入れると作れる）';
-  $('#setInfo').textContent = info;
+  $('#setInfo').textContent = info; $('#setInfo').classList.remove('done');
   return setItems;
 }
 $('#bSet').onclick = () => {
@@ -2280,6 +2359,13 @@ $('#bSet').onclick = () => {
   $('#dSet').showModal(); makeSet();
 };
 $('#setMake').onclick = makeSet;
+$('#setImgBtn').onclick = () => $('#setImgFile').click();
+$('#setImgFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try { setImg = await fileToAsset(file); $('#setImgName').textContent = file.name; $('#setImgClear').hidden = false; makeSet(); }
+  catch (err) { toast('この画像は読み込めませんでした'); }
+};
+$('#setImgClear').onclick = () => { setImg = null; $('#setImgName').textContent = 'なし'; $('#setImgClear').hidden = true; makeSet(); };
 ['#setTheme', '#setFont'].forEach(k => $(k).onchange = makeSet);
 $('#setParts').onchange = makeSet;
 $('#setCopyStamps').onclick = async () => {
@@ -2289,11 +2375,10 @@ $('#setCopyStamps').onclick = async () => {
 $('#setSave').onclick = async () => {
   const items = await makeSet(); if (!items.length) return;
   const head = setForm().title.replace(/\n/g, ' ').slice(0, 24);
-  const recs = items.map((it, i) => ({id: uid(), name: `${head}｜${it.file}`, updated: Date.now() - i, doc: it.doc, assets: {}, thumb: thumbURL(it.doc)}));
+  const recs = items.map((it, i) => ({id: uid(), name: `${head}｜${it.file}`, updated: Date.now() - i, doc: it.doc, assets: usedAssets(it.doc), thumb: thumbURL(it.doc)}));
   await idb('readwrite', st => recs.forEach(r => st.put(r)));
-  flushCommit(); await saveNow();
-  await openProject(recs[0].id);
-  $('#dSet').close(); toast(`${recs.length} 個を保存一覧に入れて、「${items[0].file}」を開いたよ`);
+  const msg = `${recs.length} 個保存したよ（「${head}｜サムネ」など）。上の「保存一覧」から開けるよ`;
+  const inf = $('#setInfo'); inf.textContent = '✓ ' + msg; inf.classList.add('done'); toast(msg);
 };
 $('#setDl').onclick = async () => {
   const btn = $('#setDl'); if (btn.disabled) return;
