@@ -690,6 +690,104 @@ function overflowOf(o, d = doc) {
   if (Math.max(left, right, top, bottom) <= .5) return null;
   return {ink: k, left, right, top, bottom};
 }
+/* 読みやすさ：文字のいちばん外側（フチがあればフチ）と、すぐ後ろ（帯・下のパーツ・背景）の明るさの差 */
+const READ_MIN = 3;  // 大きい太字の目安（WCAG の大きい文字 3:1）
+function lumRGB(r, g, b) {
+  const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+  return .2126 * f(r) + .7152 * f(g) + .0722 * f(b);
+}
+function lumHex(hex) {
+  let h = String(hex || '#000').replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const n = parseInt(h, 16) || 0;
+  return lumRGB(n >> 16 & 255, n >> 8 & 255, n & 255);
+}
+const contrastL = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+let readCache = new Map(), readSig = '', readT = null;
+function readOf(o) { return readCache.get(o.id) || null; }
+function scheduleReadCheck() {
+  clearTimeout(readT);
+  readT = setTimeout(() => {
+    if (!doc || play) return;
+    const sig = JSON.stringify([doc.w, doc.h, doc.bg, doc.objects, Object.keys(imgCache).filter(k => getImg(k)).length]);
+    if (sig === readSig) return;
+    readSig = sig;
+    const next = computeRead(doc), key = m => JSON.stringify([...m].map(([k, v]) => [k, v.bad, v.ratio.toFixed(1)]));
+    const diff = key(next) !== key(readCache);
+    readCache = next;
+    if (diff) { render(); updateReadWarn(); }
+  }, 250);
+}
+function computeRead(d) {
+  const out = new Map(), s = Math.min(1, 480 / d.w);
+  const oc = document.createElement('canvas'); oc.width = Math.round(d.w * s); oc.height = Math.round(d.h * s);
+  const x = oc.getContext('2d', {willReadFrequently: true});
+  d.objects.forEach((o, i) => {
+    if (o.type !== 'text' || o.hidden || !/[\p{L}\p{N}]/u.test(o.text)) return;  // 記号だけ（飾りの“など）は見ない
+    const fills = o.grad ? [lumHex(o.fill), lumHex(o.fill2)] : [lumHex(o.fill)], min = o.size * .025;
+    // 文字のすぐ外側の色：太さが足りるフチ → 帯 → 後ろの絵
+    let edge = null, against = 'bg';
+    if (o.strokeW >= min) { edge = lumHex(o.stroke); against = 'stroke'; }
+    else if (o.stroke2W >= min) { edge = lumHex(o.stroke2); against = 'stroke'; }
+    else if (o.band && o.bandA >= .6) { edge = lumHex(o.bandColor); against = 'band'; }
+    let ratio, bgL = edge;
+    if (edge != null) ratio = Math.min(...fills.map(f => contrastL(f, edge)));
+    else {
+      const k = textInk(o); if (!k) return;
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, oc.width, oc.height); x.setTransform(s, 0, 0, s, 0, 0);
+      drawBg(x, d);
+      for (let j = 0; j < i; j++) if (!d.objects[j].hidden) drawObj(x, d.objects[j], null, d);
+      const pts = [[k.l, k.t], [k.r, k.t], [k.r, k.b], [k.l, k.b]].map(([px, py]) => { const v = rotV(o, px, py); return [o.x + v.x, o.y + v.y]; });
+      const x0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[0])) * s)), x1 = Math.min(oc.width, Math.ceil(Math.max(...pts.map(p => p[0])) * s));
+      const y0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[1])) * s)), y1 = Math.min(oc.height, Math.ceil(Math.max(...pts.map(p => p[1])) * s));
+      if (x1 - x0 < 1 || y1 - y0 < 1) return;
+      const px = x.getImageData(x0, y0, x1 - x0, y1 - y0).data, rs = [], ls = [];
+      const step = Math.max(1, Math.floor(Math.sqrt((x1 - x0) * (y1 - y0) / 4000))) * 4;
+      for (let p = 0; p < px.length; p += step) {
+        if (px[p + 3] < 128) continue;  // 透明な背景は判定しない
+        const L = lumRGB(px[p], px[p + 1], px[p + 2]); ls.push(L);
+        rs.push(Math.min(...fills.map(f => contrastL(f, L))));
+      }
+      if (rs.length < 8) return;
+      rs.sort((a, b) => a - b); ls.sort((a, b) => a - b);
+      ratio = rs[Math.floor(rs.length * .15)];  // 後ろがまだらでも、15% の場所で読めるか
+      bgL = ls[Math.floor(ls.length / 2)];
+    }
+    out.set(o.id, {ratio, against, bgL, bad: ratio < READ_MIN});
+  });
+  return out;
+}
+/* 白と黒、どっちが lum に対して差が大きいか */
+const bestBW = L => contrastL(1, L) >= contrastL(0, L) ? '#ffffff' : '#000000';
+function updateReadWarn() {
+  const box = document.getElementById('readWarn'), o = getSel();
+  if (!box || !o) return;
+  const r = readOf(o), state = r && r.bad ? r.against + r.ratio.toFixed(1) : '';
+  if (box.dataset.state === state) return;
+  box.dataset.state = state; box.innerHTML = ''; box.className = '';
+  if (!state) return;
+  box.className = 'sec warnSec readSec';
+  box.innerHTML = '<h4>⚠ 文字が読みにくいかも</h4>';
+  const what = r.against === 'stroke' ? '文字の色とフチの色' : r.against === 'band' ? '文字の色と帯の色' : '文字と後ろの絵';
+  hint(box, `${what}の明るさの差が ${r.ratio.toFixed(1)} : 1 です（目安は ${READ_MIN} : 1 以上）。スマホの小さい画面だと読めないことがあります。`);
+  const fillL = Math.min(lumHex(o.fill), o.grad ? lumHex(o.fill2) : 1), fillH = Math.max(lumHex(o.fill), o.grad ? lumHex(o.fill2) : 0);
+  // フチは、文字のいちばん暗い色・明るい色の両方と差がつく白か黒
+  const edgeC = contrastL(fillL, 0) + contrastL(fillH, 0) >= contrastL(fillL, 1) + contrastL(fillH, 1) ? '#000000' : '#ffffff';
+  const btns = [[r.against === 'stroke' ? 'フチの色を変える' : 'フチをつける', () => {
+    const min = o.size * .025;
+    if (o.strokeW >= min || !(o.stroke2W >= min)) { o.stroke = edgeC; o.strokeW = Math.max(o.strokeW, Math.round(o.size * .07)); }
+    else o.stroke2 = edgeC;
+    changed(true); toast('フチをつけたよ');
+  }]];
+  if (r.against !== 'stroke') {
+    const c = bestBW(r.bgL);
+    btns.push([c === '#ffffff' ? '文字を白にする' : '文字を黒にする', () => {
+      if (r.against === 'band') o.fill = bestBW(lumHex(o.bandColor)); else o.fill = c;
+      o.grad = false; changed(true); toast('文字の色を変えたよ');
+    }]);
+  }
+  fBtns(box, btns);
+}
 function viewScale() { return cv.getBoundingClientRect().width / doc.w || 1; }
 function drawUI() {
   const W = doc.w, H = doc.h, vs = viewScale(), px = 1 / vs;
@@ -741,6 +839,20 @@ function drawUI() {
     ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * px}px sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     ctx.fillText('はみ出し', lx + 33 * px, ly + 9 * px); ctx.restore();
   }
+  // 読みにくい文字にオレンジの目印（書き出しには出ない）
+  for (const t of doc.objects) {
+    const r = readOf(t); if (!r || !r.bad || t.hidden || overflowOf(t)) continue;
+    const k = textInk(t); if (!k) continue;
+    ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.rot * D2R);
+    ctx.strokeStyle = '#ff9f1a'; ctx.lineWidth = 2 * px; ctx.setLineDash([3 * px, 3 * px]);
+    ctx.strokeRect(k.l, k.t, k.r - k.l, k.b - k.t);
+    ctx.restore();
+    const label = `読みにくい ${r.ratio.toFixed(1)}`, lw = 92 * px;
+    const lx = Math.max(4 * px, Math.min(W - lw - 4 * px, t.x - lw / 2)), ly = Math.max(4 * px, Math.min(H - 22 * px, t.y + rotV(t, 0, k.b).y + 6 * px));
+    ctx.save(); ctx.fillStyle = '#ff9f1a'; ctx.fillRect(lx, ly, lw, 18 * px);
+    ctx.fillStyle = '#1a1a1a'; ctx.font = `bold ${11 * px}px sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillText(label, lx + lw / 2, ly + 9 * px); ctx.restore();
+  }
   const o = extra.size ? null : getSel();
   if (o && !o.hidden) {
     ctx.translate(o.x, o.y); ctx.rotate(o.rot * D2R);
@@ -769,6 +881,7 @@ function render() {
     if (cv.width !== doc.w || cv.height !== doc.h) { cv.width = doc.w; cv.height = doc.h; fitView(); }
     cv.classList.toggle('clear', doc.bg.type === 'none');
     draw(ctx, doc); drawUI();
+    scheduleReadCheck();
   });
 }
 /* 動きのプレビュー再生 */
@@ -1073,7 +1186,7 @@ const TEMPLATES = {
     objects: [
       mk('text', {...N, text:'まとめ', size:52*u, fill:'#ffffff', band:true, bandColor:'#e8743b', bandPad:16*u, bandR:30*u, weight:700, x:w/2, y:h*.16}),
       mk('text', {...N, text:'現場で使える\nアプリ', size:124*u, fill:'#2b2b2b', lineHeight:1.2, x:w/2, y:h*.38}),
-      mk('text', {text:'5選', size:300*u, font:'Dela Gothic One', weight:400, fill:'#e8743b', strokeW:0, stroke2W:0, shadowOn:false, x:w/2, y:h*.64}),
+      mk('text', {text:'5選', size:300*u, font:'Dela Gothic One', weight:400, fill:'#d35400', strokeW:0, stroke2W:0, shadowOn:false, x:w/2, y:h*.64}),
       mk('ribbon', {w:440*u, h:96*u, fill:'#2b2b2b', x:w/2, y:h*.86}),
       mk('text', {...N, text:'🔖 保存してね', size:46*u, fill:'#ffffff', weight:700, x:w/2, y:h*.86}),
       mk('text', {...N, text:'スワイプ →', size:34*u, fill:'#8a7f72', weight:700, x:w*.82, y:h*.95}),
@@ -1539,6 +1652,7 @@ function shadowSec(o) {
   if (o.shadowOn) { fColor(s, o, 'shadowColor', '色・濃さ', 'shadowA'); fRange(s, o, 'shadowBlur', 'ぼかし', 0, 80); fRange(s, o, 'shadowX', '横ずれ', -60, 60); fRange(s, o, 'shadowY', '縦ずれ', -60, 60); }
 }
 function commonSec(o) {
+  if (o.type === 'text') { const rw = document.createElement('div'); rw.id = 'readWarn'; P.prepend(rw); updateReadWarn(); }
   const ov = overflowOf(o);
   if (ov) {
     const w = sec('⚠ 画像の外にはみ出しています');

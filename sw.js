@@ -1,7 +1,7 @@
 /* サムネ工房のサービスワーカー
    - アプリ本体: ネットにつながるときは毎回最新を取り、つながらないときは保存しておいたものを出す
    - Google Fonts: 一度読んだフォントを保存しておき、オフラインでも使えるようにする */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const APP_CACHE = 'sns-thumb-app-' + VERSION;
 const FONT_CACHE = 'sns-thumb-fonts';
 const APP_FILES = ['./', 'index.html', 'manifest.webmanifest',
